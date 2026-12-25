@@ -1,6 +1,6 @@
 # Kalambury
 
-Gra w kalambury po polsku: razem w domu na jednym telefonie albo przez Zoom, ze wspólnym wynikiem i zegarem na każdym telefonie. Bez kont i instalowania.
+Gra w kalambury po polsku: razem w domu na jednym telefonie albo przez Zoom, gdzie każdy telefon to jeden gracz: dołącza po imieniu, widzi swoją kolej, zegar i wynik. Bez kont i instalowania.
 
 - `index.html`: gra
 - `words.js`: hasła

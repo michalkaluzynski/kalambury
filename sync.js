@@ -9,17 +9,20 @@ window.KalSync=(()=>{
   const open=async room=>{
     const topic='kalambury/'+[...new Uint8Array(await sha('topic:'+room))].slice(0,16).map(b=>b.toString(16).padStart(2,'0')).join('');
     const key=await crypto.subtle.importKey('raw',await sha('key:'+room),'AES-GCM',false,['encrypt','decrypt']);
+    const up=topic+'/up';let hear=null;
     let latest=null,mine=null,packed=null,listen=null,closed=false,answered=false;
+    const seal=async o=>{const iv=rand(12),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(o)))),u=new Uint8Array(12+ct.length);u.set(iv);u.set(ct,12);return mqtt.Buffer?mqtt.Buffer.from(u):u};
     const emit=()=>listen?.({exists:!!latest,data:()=>latest||undefined,metadata:{fromCache:false}});
     const pub=c=>new Promise((ok,no)=>{if(!packed||!c.connected)return no();const t=setTimeout(no,4000);c.publish(topic,packed,{qos:1,retain:true},e=>{clearTimeout(t);e?no():ok()})});
     const all=BROKERS.map(url=>{
       const c=mqtt.connect(url,{clientId:'kal-'+newRoom(),clean:true,keepalive:30,reconnectPeriod:2000,connectTimeout:8000,queueQoSZero:false});
       c.on('error',()=>{});
-      c.on('connect',()=>c.subscribe(topic,{qos:1},e=>{if(e||closed)return;pub(c).catch(()=>{});
+      c.on('connect',()=>c.subscribe([topic,up],{qos:1},e=>{if(e||closed)return;pub(c).catch(()=>{});
         // zapamiętany stan przychodzi zaraz po subskrypcji; cisza oznacza, że gry jeszcze nie ma
         setTimeout(()=>{if(!closed&&!answered){answered=true;emit()}},1500)}));
-      c.on('message',async(_,m)=>{try{
+      c.on('message',async(where,m)=>{try{
         const u=new Uint8Array(m),d=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},key,u.slice(12))));
+        if(where===up){if(!closed)hear?.(d);return}
         if(closed||!(d.at>(latest?.at||0)))return;latest=d;answered=true;emit()}catch{}});
       return c});
     // prowadzący odnawia stan, gdyby serwer go zgubił
@@ -29,9 +32,11 @@ window.KalSync=(()=>{
     return{
       doc:()=>({
         set:async d=>{mine={...d,at:Math.max(d.at,(latest?.at||0)+1)};latest=mine;
-          const iv=rand(12),ct=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(mine))));
-          packed=new Uint8Array(12+ct.length);packed.set(iv);packed.set(ct,12);packed=mqtt.Buffer?mqtt.Buffer.from(packed):packed;
+          packed=await seal(mine);
           try{await Promise.any(all.map(pub))}catch{throw{code:'unavailable'}}},
+        // wiadomość z telefonu do prowadzącego, bez zapamiętywania na serwerze
+        say:async o=>{const m=await seal(o);all.forEach(c=>{if(c.connected)c.publish(up,m,{qos:1})})},
+        onSay:f=>{hear=f},
         onSnapshot:f=>{listen=f;if(answered)emit()}}),
       close:()=>{closed=true;clearInterval(beat);document.removeEventListener('visibilitychange',wake);all.forEach(c=>c.end(true))}};
   };
