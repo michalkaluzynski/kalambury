@@ -17,7 +17,9 @@ window.KalSync=(()=>{
     const all=BROKERS.map(url=>{
       const c=mqtt.connect(url,{clientId:'kal-'+newRoom(),clean:true,keepalive:30,reconnectPeriod:2000,connectTimeout:8000,queueQoSZero:false});
       c.on('error',()=>{});
-      c.on('connect',()=>c.subscribe([topic,up],{qos:1},e=>{if(e||closed)return;pub(c).catch(()=>{});
+      c.on('connect',()=>c.subscribe([topic,up],{qos:1},e=>{if(e||closed)return;
+        // najpierw sprawdź, czy ktoś nie zmienił stanu, gdy nas nie było; dopiero potem ponów swój
+        setTimeout(()=>{if(!closed&&mine&&latest?.at===mine.at)pub(c).catch(()=>{})},800);
         // zapamiętany stan przychodzi zaraz po subskrypcji; cisza oznacza, że gry jeszcze nie ma
         setTimeout(()=>{if(!closed&&!answered){answered=true;emit()}},1500)}));
       c.on('message',async(where,m)=>{try{
@@ -27,7 +29,11 @@ window.KalSync=(()=>{
       return c});
     // prowadzący odnawia stan, gdyby serwer go zgubił
     const beat=setInterval(()=>{if(mine&&latest?.at===mine.at)all.forEach(c=>pub(c).catch(()=>{}))},20000);
-    const wake=()=>{if(!document.hidden)all.forEach(c=>{if(!c.connected)c.reconnect()})};
+    // po dłuższym uśpieniu telefonu stare połączenie bywa martwe, choć wygląda na żywe: zestaw je od nowa
+    let slept=0;
+    const wake=()=>{if(document.hidden){slept=Date.now();return}
+      const long=slept&&Date.now()-slept>5000;slept=0;
+      all.forEach(c=>{if(long)c.end(true,{},()=>{if(!closed)c.reconnect()});else if(!c.connected)c.reconnect()})};
     document.addEventListener('visibilitychange',wake);
     return{
       doc:()=>({
