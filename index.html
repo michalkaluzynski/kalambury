@@ -24,7 +24,7 @@ button{cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-se
 .line{min-height:48px;padding:8px 10px;border:2.5px solid var(--ink);border-radius:16px;background:transparent;font-weight:700}
 .line:disabled{opacity:.45}
 .row{display:flex;gap:10px}.row>*{flex:1}
-.top{display:flex;justify-content:space-between;align-items:center;font-weight:700;min-height:44px;gap:12px}
+.top{display:flex;justify-content:space-between;align-items:center;font-weight:700;min-height:44px;gap:12px}.top span{min-width:0;overflow-wrap:anywhere}
 .top button{border:0;background:transparent;font-weight:700;min-height:44px;padding:0 4px;text-decoration:underline;text-underline-offset:4px}
 svg.fig{display:block;overflow:visible}
 
@@ -96,13 +96,14 @@ dialog h2{font-size:28px;margin-bottom:16px}dialog div{display:grid;gap:10px}
 <main id="app"></main>
 <dialog id="menu"><h2>Gra wstrzymana</h2><div>
 <button class="big" id="m-back">Gramy dalej</button>
+<button class="line snd">Dźwięk włączony</button>
 <button class="line" id="m-add">Dodaj gracza</button>
 <button class="line" id="m-restart">Zacznij od nowa</button>
 <button class="line" id="m-end">Zakończ i pokaż wyniki</button>
 <button class="line" id="m-new">Zmień graczy lub ustawienia</button></div></dialog>
 <dialog id="qr"><h2>Gracze</h2><div id="qrbox"></div><div><button class="big" id="qr-close">Zamknij</button></div></dialog>
 <video id="awake" src="awake.mp4" playsinline loop hidden></video>
-<script src="words.js"></script>
+<script src="words.js?v=2"></script>
 <script src="lib/qrcode.js"></script>
 <script src="lib/mqtt.min.js"></script>
 <script src="sync.js?v=2"></script>
@@ -112,6 +113,7 @@ const $=s=>document.querySelector(s), app=$('#app'), awake=$('#awake'), menu=$('
 const MAX=20, COL=Array.from({length:MAX},(_,i)=>`var(--${'abcdef'[i%6]})`);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const KEY='kalambury3', PICKS=3;
+const VER=2; // podbij przy każdej zmianie words.js lub losowania: telefon ze starszą wersją sam się odświeży
 let S={screen:'setup',set:{zoom:false,znames:[],host:0,mode:'p',level:'m',fun:'m',time:60,rounds:3,bonus:true},used:[],g:null};
 
 const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}};
@@ -149,13 +151,19 @@ const head=i=>fig(i,'cheer').replace('0 0 120 160','18 0 84 96');
 const Q='<text x="60" y="-8" text-anchor="middle" font-family="Baloo 2,sans-serif" font-weight="800" font-size="34" fill="#1d1538">?</text>';
 
 /* losowanie bez powtórek; cfg = {mode, fun, level}, used = hasła już pokazane */
-const draw=(cfg,src,used,rnd,skip)=>{
+const pools=new Map();
+const poolOf=(cfg,src)=>{const key=(src===FUNNY?'f':'k')+cfg.mode+cfg.level;if(pools.has(key))return pools.get(key);
   const pool=[];
   for(const [cat,k,l,list] of src) if((k==='b'||k===cfg.mode)&&(cfg.level==='m'||+cfg.level===l)) for(const t of list.split('|')){const [w,x]=t.split('~');pool.push({cat,w,x})}
+  pools.set(key,pool);return pool};
+const draw=(cfg,src,used,rnd,skip)=>{
+  const pool=poolOf(cfg,src);
   let free=pool.filter(x=>!used.includes(x.w));
   if(!free.length){const seen=new Set(pool.map(x=>x.w));used.splice(0,used.length,...used.filter(w=>!seen.has(w)));free=pool}
   let cats=[...new Set(free.map(x=>x.cat))];const fresh=cats.filter(c=>!skip.includes(c));if(fresh.length)cats=fresh;
-  const c=cats[rnd()*cats.length|0], f=free.filter(x=>x.cat===c), p=f[rnd()*f.length|0];
+  // większe kategorie trafiają się częściej, ale małe nie giną
+  const wt=cats.map(c=>Math.sqrt(free.filter(x=>x.cat===c).length));let z=rnd()*wt.reduce((a,b)=>a+b,0),ci=0;while(ci<wt.length-1&&(z-=wt[ci])>=0)ci++;
+  const c=cats[ci], f=free.filter(x=>x.cat===c), p=f[rnd()*f.length|0];
   used.push(p.w); return p;
 };
 // Wszystkie: dwa śmieszne i jedno klasyczne, w losowej kolejności
@@ -170,18 +178,44 @@ const rng=a=>()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t
 const fromCode=n=>{const c=n%CFG,cfg={mode:MODES[c%2],fun:FUNS[(c>>1)%3],level:LEVELS[c/6|0]};return{cfg,opts:deal(cfg,[],rng(n))}};
 const newCode=()=>{
   const c=MODES.indexOf(mode())+2*FUNS.indexOf(S.set.fun)+6*LEVELS.indexOf(S.set.level);
-  let best,min=9;
-  for(let i=0;i<150&&min;i++){const n=(556+(Math.random()*4999|0))*CFG+c,hit=fromCode(n).opts.filter(o=>S.used.includes(o.w)).length;if(hit<min){min=hit;best=n}}
-  for(const o of fromCode(best).opts)if(!S.used.includes(o.w))S.used.push(o.w);
-  if(S.used.length>350)S.used.splice(0,120);
+  // szukaj kodu z samymi nowymi hasłami; gdy się skończą, bierz te widziane najdawniej
+  let best,min=1/0;const age=new Map(S.used.map((w,i)=>[w,i+1]));
+  for(let i=0;i<200&&min;i++){const n=(556+(Math.random()*4999|0))*CFG+c,cost=fromCode(n).opts.reduce((a,o)=>a+(age.get(o.w)||0),0);if(cost<min){min=cost;best=n}}
+  const now=fromCode(best).opts.map(o=>o.w);S.used=[...S.used.filter(w=>!now.includes(w)),...now];
   return best};
 let guest=null; // {code,opts,word,err}: telefon osoby, która wpisuje kod
 
 /* dźwięk i wygaszanie ekranu */
 let ac,lock;
-const beep=(f,d=.12,at=0,v=.25)=>{if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.frequency.value=f;o.type='triangle';g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch{}};
+const beep=(f,d=.12,at=0,v=.25)=>{if(!ac||mute)return;try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.frequency.value=f;o.type='triangle';g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch{}};
+/* Zwierzęta: każdy telefon odtwarza dźwięk sam, gdy zmieni się stan gry. Losowanie z numeru gry i tury,
+   więc wszyscy słyszą to samo zwierzę. Przeglądarka pozwala grać dopiero po dotknięciu strony. */
+const ZOO='kogut1 kogut2 kot1 kot2 kot3 krowa1 krowa2 kura1 kura2 owca pies1 pies2 swinia1 swinia2 swinia3 swinia4 wrona'.split(' '), raw={}, voice={};
+let mute=false;try{mute=localStorage.getItem(KEY+'mute')==='1'}catch{}
+const fetchZoo=()=>{for(const n of ZOO)raw[n]??=fetch('sounds/'+n+'.mp3').then(r=>r.ok?r.arrayBuffer():Promise.reject()).catch(()=>{delete raw[n]})};
+const decodeZoo=()=>{fetchZoo();for(const n of ZOO)if(!voice[n])raw[n]?.then(b=>{if(b&&!voice[n])ac.decodeAudioData(b.slice(0),d=>{voice[n]=d},()=>{})})};
+const soundOn=()=>{try{
+  if(!ac){ac=new (window.AudioContext||webkitAudioContext)();ac.onstatechange=soundBtn}
+  if(ac.state!=='running')ac.resume()?.catch?.(()=>{});
+  decodeZoo()}catch{}soundBtn()};
+const animal=(n,at=0,rate=1,v=.9)=>{const d=voice[n];if(!d||mute||ac?.state!=='running')return 0;
+  try{const o=ac.createBufferSource(),g=ac.createGain();o.buffer=d;o.playbackRate.value=rate;g.gain.value=v;o.connect(g).connect(ac.destination);o.start(ac.currentTime+at)}catch{}
+  window.KAL_LOG?.push([n,+rate.toFixed(2)]);return d.duration/rate};
+// kolejka zwierząt jedno po drugim; każde trochę wyżej lub niżej niż naprawdę
+const chorus=(seed,n,lo,hi,at=.15)=>{let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);const rnd=rng(h),z=[...ZOO];
+  for(;n>0;n--){const a=z.splice(rnd()*z.length|0,1)[0];at+=animal(a,at,lo+rnd()*(hi-lo))*.85}};
+let heardKey='';
+// d: {id,turn,screen,hit,my}; quiet = tylko zapamiętaj, gdzie jesteśmy (pierwszy stan po wejściu)
+const cue=(d,quiet)=>{const key=[d.id,d.turn,d.screen].join('/');if(key===heardKey)return;heardKey=key;if(quiet)return;
+  ({play:()=>chorus(key,1,.85,1.35),up:()=>chorus(key,2,.8,1.5,.5),result:()=>d.hit?chorus(key,2,1.1,1.6,.3):chorus(key,1,.55,.75),
+    end:()=>chorus(key,5,.8,1.6),pass:()=>d.my&&chorus(key,1,1.2,1.6)})[d.screen]?.()};
+const soundLabel=()=>mute?'Dźwięk wyłączony':ac?.state==='running'?'Dźwięk włączony':'Włącz dźwięk';
+const soundBtn=()=>{for(const b of document.querySelectorAll('.snd'))b.textContent=soundLabel()};
+const soundClick=()=>{const off=ac?.state==='running'&&!mute;mute=off;try{localStorage.setItem(KEY+'mute',off?'1':'0')}catch{}soundOn();if(!mute)setTimeout(()=>animal(ZOO[Math.random()*ZOO.length|0]),60);soundBtn()};
+for(const t of['touchend','click','keydown'])document.addEventListener(t,e=>{if(!e.target.closest?.('.snd'))soundOn()},true);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ac&&ac.state!=='running')ac.resume()?.catch?.(()=>{})});
 const stayAwake=async()=>{
-  try{ac??=new (window.AudioContext||webkitAudioContext)();ac.resume()}catch{}
+  soundOn();
   const v=awake.play()?.catch(()=>{});
   try{lock=await navigator.wakeLock.request('screen');await v;awake.pause()}catch{}
 };
@@ -199,7 +233,7 @@ if(!/^[a-z0-9]{20}$/.test(dev)){dev=KalSync.newRoom();try{localStorage.setItem(K
 const seat=i=>zoom()&&i===S.g.host?dev:S.seats?.[nk(name(i))]||'';
 const joinUrl=()=>location.href.split('#')[0]+'#g-'+myRoom();
 let ref=null, live=null, liveState='wait', sending=false, queued=null, sendFail=false;
-const state=()=>({id:S.g.id||'',host:S.g.host??-1,screen:S.screen==='up'&&S.g.fix?'result':S.screen==='secret'?'pass':S.screen,n:N(),names:all().map(name),turn:S.g.turn,rounds:S.set.rounds,time:S.set.time,
+const state=()=>({v:VER,id:S.g.id||'',host:S.g.host??-1,screen:S.screen==='up'&&S.g.fix?'result':S.screen==='secret'?'pass':S.screen,n:N(),names:all().map(name),turn:S.g.turn,rounds:S.set.rounds,time:S.set.time,
   log:S.g.log.map(l=>l.join('')),end:S.g.end||0,left:S.g.left||0,code:S.g.code,mode:mode(),seats:all().map(seat),
   word:S.screen==='result'&&S.g.word?S.g.word.w+(S.g.word.x?' ('+S.g.word.x+')':''):'',at:Date.now()});
 const send=async d=>{queued=d;if(!ref||sending)return;sending=true;let tries=0;
@@ -213,9 +247,10 @@ const num=(v,lo,hi)=>Math.min(hi,Math.max(lo,Number(v)||0));
 // dane z bazy traktujemy jak obce: tylko liczby w zakresach i tekst
 const norm=d=>{if(!d||!['lobby','pass','play','up','result','end'].includes(d.screen)||Date.now()-num(d.at,0,9e15)>FRESH)return null;
   const n=num(d.n,2,MAX)|0;
-  return{id:String(d.id),host:num(d.host??-1,-1,MAX)|0,screen:d.screen,n,names:Array.from({length:n},(_,i)=>String(d.names?.[i]??'Gracz '+(i+1)).slice(0,16)),turn:num(d.turn,0,999)|0,rounds:num(d.rounds,1,99)|0,time:num(d.time,1,600),
+  return{v:num(d.v,0,999),id:String(d.id),host:num(d.host??-1,-1,MAX)|0,screen:d.screen,n,names:Array.from({length:n},(_,i)=>String(d.names?.[i]??'Gracz '+(i+1)).slice(0,16)),turn:num(d.turn,0,999)|0,rounds:num(d.rounds,1,99)|0,time:num(d.time,1,600),
     log:(Array.isArray(d.log)?d.log:[]).slice(0,999).map(l=>Array.from({length:n},(_,i)=>String(l)[i]==='1'?1:0)),end:num(d.end,0,9e15),left:num(d.left,0,6e5),code:num(d.code,0,99999)|0,mode:d.mode==='r'?'r':'p',
     seats:Array.from({length:n},(_,i)=>String(d.seats?.[i]||'')),word:String(d.word||'').slice(0,120)}};
+const refresh=v=>{try{if(sessionStorage.getItem(KEY+'ver')===String(v))return;sessionStorage.setItem(KEY+'ver',v);location.reload()}catch{}};
 const liveLeft=()=>num(live.end?live.end-Date.now():live.left,0,live.time*1000);
 const notes=()=>{const c=$('#livenote');if(c)c.textContent=!ref&&liveState==='wait'?'Łączę się z telefonami…':sendFail||!ref||liveState==='late'?'Telefony nie dostają teraz wyniku. Próbuję połączyć się ponownie.':'Połączone z telefonami.'};
 const connect=async()=>{
@@ -231,6 +266,7 @@ const connect=async()=>{
     const d=norm(s.data()),sure=!s.metadata?.fromCache;
     if(sure){clearTimeout(slow);liveState='on'}
     live=d;
+    if(follow&&d){if(d.v>VER)refresh(d.v);cue({id:d.id,turn:d.turn,screen:d.screen,my:d.seats[d.turn%d.n]===dev,hit:!!d.log[d.turn]?.some(Boolean)},!heardKey)}
     // po odświeżeniu ekranu prowadzącego zegar stoi: przekaż to telefonom
     if(first&&sure){first=false;if(d&&S.g?.id===d.id&&d.screen==='play'&&S.screen==='play'&&!queued&&!sending)push()}
     if(follow)phoneRender();
@@ -289,7 +325,7 @@ join:()=>`<div class="in"><div class="mid">${fig(4,'cheer').replace('class="fig"
 <p>Wpisz imię tak, jak podał je prowadzący.</p><p id="joinerr" role="alert"><b>${PH.err}</b></p></div><button class="big" id="b-join" ${PH.name?'disabled':''}>${PH.name?'Łączę…':'Dołącz'}</button></div>`,
 game:()=>{const L=live,m=me(),i=L.turn%L.n,s=L.screen,my=m===i,nm=esc(L.names[i]),verb=L.mode==='r'?'rysuje':'pokazuje',r=L.log[L.turn];
  const t=Array(L.n).fill(0);L.log.forEach(l=>l.forEach((v,j)=>t[j]+=v));const mx=Math.max(...t),w=t.flatMap((v,j)=>v===mx?[j]:[]),hit=r?.some((v,j)=>v&&j!==i);
- const bar=`<div class="top"><span>${esc(L.names[m])}</span><span>${s==='end'?'Koniec gry':s==='lobby'?'':`Runda ${Math.min(L.rounds,Math.floor(L.turn/L.n)+1)} z ${L.rounds}`}</span></div>`;
+ const bar=`<div class="top"><span>${esc(L.names[m])}</span><button class="snd">${soundLabel()}</button><span>${s==='end'?'Koniec gry':s==='lobby'?'':`Runda ${Math.min(L.rounds,Math.floor(L.turn/L.n)+1)} z ${L.rounds}`}</span></div>`;
  const b=board(s==='result'?r:null,t,L.names),clock='<div class="num" id="num" role="timer"></div>'+(L.end?'':'<p>Pauza</p>');
  const wrap=(x,foot='',f='')=>`${f}<div class="in">${bar}<div class="mid">${x}</div>${foot}</div>`;
  const how=L.mode==='r'?'Rysuj na kartce do kamery, bez liter i cyfr.':'Pokazuj do kamery, bez słów i dźwięków.';
@@ -305,8 +341,10 @@ game:()=>{const L=live,m=me(),i=L.turn%L.n,s=L.screen,my=m===i,nm=esc(L.names[i]
  return wrap(`<h1 class="who">${w.length===1?(w[0]===m?'Wygrywasz!':'Wygrywa '+esc(L.names[w[0]])):'Remis!'}</h1>${b}`)}
 };
 
+const cueOf=d=>({id:d.id,turn:d.turn,screen:d.screen,my:d.seats[d.turn%d.n]===dev,hit:String(d.log[d.turn]||'').includes('1')});
+
 /* przebieg gry */
-const go=s=>{S.screen=s;save();render();scrollTo(0,0);push()};
+const go=s=>{S.screen=s;save();render();scrollTo(0,0);push();if(S.g&&s!=='setup'&&s!=='secret')cue(cueOf(state()))};
 const newGame=again=>{
     const pend=S.screen==='setup'&&$('#newname')?.value.trim();if(pend&&addPlayer(pend))return;
     const l=S.set.znames.map(x=>x.trim()).filter(Boolean),dup=l.find((x,i)=>l.findIndex(y=>nk(y)===nk(x))<i);
@@ -407,7 +445,7 @@ const render=()=>{
   if(s==='setup')hints(); if(s==='play')tick(); notes();
 };
 const liveTick=()=>{if(!follow||live?.screen!=='play')return;const e=$('#num');if(!e)return;const ms=liveLeft(),n=Math.ceil(ms/1000);
-  if(e.textContent!==String(n))e.textContent=n;e.classList.toggle('low',n<=10&&!!live.end);const f=$('#fill');if(f)f.style.transform=`scaleY(${ms/(live.time*1000)})`};
+  if(e.textContent!==String(n)){if(live.end&&n<=10&&n>0&&e.textContent)beep(n<=3?880:660);e.textContent=n}e.classList.toggle('low',n<=10&&!!live.end);const f=$('#fill');if(f)f.style.transform=`scaleY(${ms/(live.time*1000)})`};
 setInterval(liveTick,200);
 
 let last=null;
@@ -452,6 +490,7 @@ const adding=e=>{const f=e.target.closest('.add');if(!f)return;e.preventDefault(
   if(box)qrFill();
   scrollTo(0,y);const n=$(box?'#qrbox #newname':'#app #newname');n?.focus({preventScroll:true});n?.scrollIntoView({block:'nearest'})};
 document.addEventListener('submit',adding);
+document.addEventListener('click',e=>{if(e.target.closest('.snd'))soundClick()});
 app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='codein')readCode();if(e.key==='Enter'&&e.target.id==='joinname')joinName()});
 const joinName=()=>{stayAwake();PH.err='';PH.name=nk(PH.typed);PH.since=Date.now();if(!PH.name){PH.err='Wpisz swoje imię.';phoneRender();return}joinSend()};
 const enter=()=>{const m=ROOM.exec(location.hash);if(m){if(S.g?.end)pause();follow=m[1];guest=null;render();return true}if(location.hash==='#kod'){openCode();return true}return false};
@@ -463,7 +502,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   if(b.dataset.g)return award([+b.dataset.g]);
   if(b.dataset.del){const d=+b.dataset.del,h=S.set.host;list().splice(d,1);S.set.host=d===h?0:d<h?h-1:h;save();const y=scrollY;render();scrollTo(0,y);return}
   if(b.dataset.free)return free(+b.dataset.free);
-  if(follow&&!ac)stayAwake();
+  if(follow&&!lock)stayAwake();
   ({'b-code':()=>{stayAwake();openCode()},
   'b-nextcode':openCode,'b-leave':()=>{guest=null;if(location.hash)history.replaceState(null,'',location.pathname+location.search);render()},
   'b-join':joinName,'b-pshow':()=>{PH.opts=fromCode(live.code).opts;phoneRender();scrollTo(0,0)},
@@ -478,7 +517,7 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   'b-pause':()=>{if(S.g.end){pause();letSleep()}else{stayAwake();play()}b.textContent=S.g.end?'Pauza':'Wznów';save();push()},
   'b-both':()=>award(others()),'b-none':()=>award([]),
   'b-fix':()=>{S.g.fix=true;go('up')},'b-next':next,
-  'b-menu':()=>{was=!!S.g.end;pause();save();push();ask(null);menu.showModal()}})[b.id]?.()});
+  'b-menu':()=>{was=!!S.g.end;pause();save();push();ask(null);soundBtn();menu.showModal()}})[b.id]?.()});
 menu.addEventListener('close',()=>{if(!$('#qr').open&&was&&S.screen==='play'){was=false;play();save();push()}});
 $('#qr-close').onclick=()=>$('#qr').close();
 $('#m-back').onclick=()=>menu.close();
@@ -500,7 +539,8 @@ const start=d=>{const o=d?.set?d:load();
   if(S.screen==='secret')S.screen='pass';          // po odświeżeniu nie odsłaniaj hasła
   if(S.screen==='play'&&S.g)pause();
   if(!enter())render();
-  connect()};
+  if(S.g&&!follow)cue(cueOf(state()),true);
+  fetchZoo();connect()};
 const hot=window.claude?.hot;hot?.snapshot(()=>S);
 hot?.ready?hot.ready(start):start(hot?.data);
 }
