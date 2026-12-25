@@ -103,7 +103,7 @@ dialog h2{font-size:28px;margin-bottom:16px}dialog div{display:grid;gap:10px}
 <button class="line" id="m-new">Zmień graczy lub ustawienia</button></div></dialog>
 <dialog id="qr"><h2>Gracze</h2><div id="qrbox"></div><div><button class="big" id="qr-close">Zamknij</button></div></dialog>
 <video id="awake" src="awake.mp4" playsinline loop hidden></video>
-<script src="words.js?v=2"></script>
+<script src="words.js?v=3"></script>
 <script src="lib/qrcode.js"></script>
 <script src="lib/mqtt.min.js"></script>
 <script src="sync.js?v=3"></script>
@@ -113,7 +113,7 @@ const $=s=>document.querySelector(s), app=$('#app'), awake=$('#awake'), menu=$('
 const MAX=20, COL=Array.from({length:MAX},(_,i)=>`var(--${'abcdef'[i%6]})`);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const KEY='kalambury3', PICKS=3;
-const VER=3; // podbij przy każdej zmianie words.js, losowania lub zasad łączenia telefonów: telefon ze starszą wersją sam się odświeży
+const VER=4; // podbij przy każdej zmianie words.js, losowania lub zasad łączenia telefonów: telefon ze starszą wersją sam się odświeży
 let S={screen:'setup',set:{zoom:false,znames:[],host:0,mode:'p',level:'m',fun:'m',time:60,rounds:3,bonus:true},used:[],g:null};
 
 const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}};
@@ -187,31 +187,43 @@ let guest=null; // {code,opts,word,err}: telefon osoby, która wpisuje kod
 
 /* dźwięk i wygaszanie ekranu */
 let ac,lock;
-const beep=(f,d=.12,at=0,v=.25)=>{if(!ac||mute)return;try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.frequency.value=f;o.type='triangle';g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch{}};
-/* Zwierzęta: każdy telefon odtwarza dźwięk sam, gdy zmieni się stan gry. Losowanie z numeru gry i tury,
-   więc wszyscy słyszą to samo zwierzę. Przeglądarka pozwala grać dopiero po dotknięciu strony. */
-const ZOO='kogut1 kogut2 kot1 kot2 kot3 krowa1 krowa2 kura1 kura2 owca pies1 pies2 swinia1 swinia2 swinia3 swinia4 wrona'.split(' '), raw={}, voice={};
-let mute=false;try{mute=localStorage.getItem(KEY+'mute')==='1'}catch{}
-const fetchZoo=()=>{for(const n of ZOO)raw[n]??=fetch('sounds/'+n+'.mp3').then(r=>r.ok?r.arrayBuffer():Promise.reject()).catch(()=>{delete raw[n]})};
-const decodeZoo=()=>{fetchZoo();for(const n of ZOO)if(!voice[n])raw[n]?.then(b=>{if(b&&!voice[n])ac.decodeAudioData(b.slice(0),d=>{voice[n]=d},()=>{})})};
+/* Dźwięki jak w teleturnieju, składane na miejscu, bez plików. Każdy telefon odtwarza je sam, gdy zmieni się
+   stan gry. Przeglądarka pozwala grać dopiero po dotknięciu strony. */
+let mute=false,bus=null;try{mute=localStorage.getItem(KEY+'mute')==='1'}catch{}
+const makeBus=c=>{const g=c.createGain(),k=c.createDynamicsCompressor(),d=c.createDelay(1),fb=c.createGain(),wet=c.createGain(),lp=c.createBiquadFilter();
+  g.gain.value=.5;d.delayTime.value=.17;fb.gain.value=.28;wet.gain.value=.22;lp.type='lowpass';lp.frequency.value=3200;
+  g.connect(k);g.connect(d);d.connect(lp);lp.connect(fb);fb.connect(d);lp.connect(wet);wet.connect(k);k.connect(c.destination);return{c,g}};
+const hz=n=>440*2**((n-69)/12); // numer nuty MIDI
+const tone=(b,f,at,len,v,type='sine',to=0)=>{const t=b.c.currentTime+.03+at,o=b.c.createOscillator(),g=b.c.createGain();o.type=type;o.frequency.value=f;
+  if(to)o.frequency.linearRampToValueAtTime(to,t+len);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.006);g.gain.exponentialRampToValueAtTime(.0001,t+len);o.connect(g).connect(b.g);o.start(t);o.stop(t+len+.02)};
+const marimba=(b,n,at,v=.5)=>{const f=hz(n);tone(b,f,at,.5,v);tone(b,f*4,at,.13,v*.35);tone(b,f*10,at,.04,v*.1)};
+const bell=(b,n,at,v=.35,len=1.3)=>{const f=hz(n);tone(b,f,at,len,v);tone(b,f*2,at,len*.7,v*.4);tone(b,f*2.76,at,len*.4,v*.18);tone(b,f*5.4,at,len*.15,v*.08)};
+const brass=(b,n,at,len,v=.2,slide=0)=>{const t=b.c.currentTime+.03+at,g=b.c.createGain(),lp=b.c.createBiquadFilter();lp.type='lowpass';lp.Q.value=1;
+  lp.frequency.setValueAtTime(500,t);lp.frequency.linearRampToValueAtTime(2600,t+.06);lp.frequency.linearRampToValueAtTime(1100,t+len);
+  g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(v,t+.03);g.gain.setValueAtTime(v,t+len*.7);g.gain.linearRampToValueAtTime(.0001,t+len);lp.connect(g).connect(b.g);
+  for(const x of[-5,5]){const o=b.c.createOscillator();o.type='sawtooth';o.frequency.setValueAtTime(hz(n),t);if(slide)o.frequency.linearRampToValueAtTime(hz(n+slide),t+len);o.detune.value=x;o.connect(lp);o.start(t);o.stop(t+len+.02)}};
+const JINGLE={
+  start:b=>{[67,72,76,79].forEach((n,i)=>marimba(b,n,i*.09));bell(b,84,.38,.4);bell(b,88,.38,.2)},
+  turn:b=>{bell(b,79,0,.35,.9);bell(b,84,.17,.4,1.4)},
+  tick:b=>marimba(b,81,0,.3),
+  last:b=>bell(b,88,0,.3,.5),
+  up:b=>{[79,76,72].forEach((n,i)=>{marimba(b,n,i*.16);marimba(b,n-12,i*.16,.3)});bell(b,60,.5,.5,2);bell(b,67,.5,.3,2)},
+  hit:b=>{bell(b,88,0,.35,.5);bell(b,91,.13,.35,.6);[72,76,79,84,88,91].forEach((n,i)=>marimba(b,n,.32+i*.065,.42));[84,88,91,96].forEach(n=>bell(b,n,.74,.2,1.6))},
+  miss:b=>{brass(b,63,0,.26);brass(b,62,.3,.26);brass(b,61,.6,.26);brass(b,60,.9,.8,.2,-1);marimba(b,48,.9,.5)},
+  end:b=>{[[67,0,.14],[67,.17,.14],[67,.34,.14],[72,.51,.34],[67,.88,.16],[72,1.06,.95]].forEach(([n,t,l])=>{brass(b,n,t,l,.17);brass(b,n-5,t,l,.09)});brass(b,76,1.06,.95,.12);brass(b,79,1.06,.95,.1);
+    [72,76,79,84,88,91,96].forEach((n,i)=>marimba(b,n,1.1+i*.07,.35));[84,88,91].forEach(n=>bell(b,n,1.62,.22,2))}};
+const jingle=n=>{if(mute||ac?.state!=='running')return;try{JINGLE[n](bus)}catch{}window.KAL_LOG?.push(n)};
 const soundOn=()=>{try{
-  if(!ac){ac=new (window.AudioContext||webkitAudioContext)();ac.onstatechange=soundBtn}
-  if(ac.state!=='running')ac.resume()?.catch?.(()=>{});
-  decodeZoo()}catch{}soundBtn()};
-const animal=(n,at=0,rate=1,v=.9)=>{const d=voice[n];if(!d||mute||ac?.state!=='running')return 0;
-  try{const o=ac.createBufferSource(),g=ac.createGain();o.buffer=d;o.playbackRate.value=rate;g.gain.value=v;o.connect(g).connect(ac.destination);o.start(ac.currentTime+at)}catch{}
-  window.KAL_LOG?.push([n,+rate.toFixed(2)]);return d.duration/rate};
-// kolejka zwierząt jedno po drugim; każde trochę wyżej lub niżej niż naprawdę
-const chorus=(seed,n,lo,hi,at=.15)=>{let h=2166136261;for(const c of seed)h=Math.imul(h^c.charCodeAt(0),16777619);const rnd=rng(h),z=[...ZOO];
-  for(;n>0;n--){const a=z.splice(rnd()*z.length|0,1)[0];at+=animal(a,at,lo+rnd()*(hi-lo))*.85}};
+  if(!ac){ac=new (window.AudioContext||webkitAudioContext)();ac.onstatechange=soundBtn;bus=makeBus(ac)}
+  if(ac.state!=='running')ac.resume()?.catch?.(()=>{})}catch{}soundBtn()};
 let heardKey='';
 // d: {id,turn,screen,hit,my}; quiet = tylko zapamiętaj, gdzie jesteśmy (pierwszy stan po wejściu)
 const cue=(d,quiet)=>{const key=[d.id,d.turn,d.screen].join('/');if(key===heardKey)return;heardKey=key;if(quiet)return;
-  ({play:()=>chorus(key,1,.85,1.35),up:()=>chorus(key,2,.8,1.5,.5),result:()=>d.hit?chorus(key,2,1.1,1.6,.3):chorus(key,1,.55,.75),
-    end:()=>chorus(key,5,.8,1.6),pass:()=>d.my&&chorus(key,1,1.2,1.6)})[d.screen]?.()};
+  const n={play:'start',up:'up',result:d.hit?'hit':'miss',end:'end',pass:d.my&&'turn'}[d.screen];if(n)jingle(n)};
 const soundLabel=()=>mute?'Dźwięk wyłączony':ac?.state==='running'?'Dźwięk włączony':'Włącz dźwięk';
 const soundBtn=()=>{for(const b of document.querySelectorAll('.snd'))b.textContent=soundLabel()};
-const soundClick=()=>{const off=ac?.state==='running'&&!mute;mute=off;try{localStorage.setItem(KEY+'mute',off?'1':'0')}catch{}soundOn();if(!mute)setTimeout(()=>animal(ZOO[Math.random()*ZOO.length|0]),60);soundBtn()};
+const soundClick=()=>{const off=ac?.state==='running'&&!mute;mute=off;try{localStorage.setItem(KEY+'mute',off?'1':'0')}catch{}soundOn();if(!mute)setTimeout(()=>jingle('turn'),80);soundBtn()};
 for(const t of['touchend','click','keydown'])document.addEventListener(t,e=>{if(!e.target.closest?.('.snd'))soundOn()},true);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ac&&ac.state!=='running')ac.resume()?.catch?.(()=>{})});
 const stayAwake=async()=>{
@@ -286,7 +298,7 @@ const remoteStart=(by,id,turn,i,end)=>{if(!S.g||!zoom()||S.screen!=='pass'||id!=
   const full=S.set.time*1000,now=Date.now();end=num(end,0,9e15)||now+full;
   S.g.word=fromCode(S.g.code).opts[num(i,0,2)|0]||null;
   if(end<=now){S.g.left=0;S.g.end=0;S.g.fix=false;go('up');return}
-  stayAwake();S.g.left=full;play();S.g.end=Math.min(end,now+full);beep(660,.2);go('play')};
+  stayAwake();S.g.left=full;play();S.g.end=Math.min(end,now+full);go('play')};
 const seatsChanged=()=>{save();push();if(!guest&&['lobby','pass'].includes(S.screen)){const v=$('#app #newname')?.value,f=document.activeElement===$('#app #newname');render();const e=$('#app #newname');if(e&&v!=null){e.value=v;if(f)e.focus({preventScroll:true})}}if($('#qr').open)qrFill()};
 const seatList=()=>`<p class="hint" id="adderr" role="alert" style="font-weight:800;margin:0"></p><ul class="seats">${all().map(i=>`<li><i style="background:${COL[i]}">${head(i)}</i><span>${esc(name(i))}</span>${!zoom()?'':i===S.g.host?'<em>Prowadzący</em>':seat(i)?`<b>Dołączył telefon</b><button class="line" data-free="${i}" aria-label="Zwolnij: ${esc(name(i))}">Zwolnij</button>`:'<em>Czeka na telefon</em>'}</li>`).join('')}</ul>${addForm()}`;
 // zwraca komunikat o błędzie albo '' po dodaniu; w trakcie gry nowa osoba dostaje kolej na końcu bieżącej rundy
@@ -304,7 +316,7 @@ const addPlayer=t=>{t=t.trim().slice(0,16);const l=list(),say=m=>{const e=$('dia
 const free=i=>{const m={...S.seats};delete m[nk(name(i))];S.seats=m;seatsChanged()};
 const invite=()=>`<section class="join">${qrSvg()}<div><b>Dołączcie z telefonów</b><p>Zeskanuj kod aparatem albo wyślij link. ${S.g.host>=0?`Każdy oprócz osoby ${esc(name(S.g.host))} wpisuje`:'Każdy wpisuje'} na telefonie swoje imię, takie jak na liście.</p><button class="line" id="b-copy">Kopiuj link</button></div></section>`;
 const qrFill=()=>{const v=$('#qrbox #newname')?.value||'';$('#qrbox').innerHTML=(zoom()?invite():'')+seatList();const e=$('#qrbox #newname');if(e)e.value=v};
-const startClock=()=>{stayAwake();S.g.left=S.set.time*1000;play();beep(660,.2);go('play')};
+const startClock=()=>{stayAwake();S.g.left=S.set.time*1000;play();go('play')};
 
 const clue=o=>{const n=o.w.split(' ').length;return `<b>${esc(o.cat)}</b>, ${n===1?'1 słowo':n<5?n+' słowa':n+' słów'}`};
 
@@ -323,7 +335,7 @@ const NOPE='Nie ma takiego gracza. Wpisz imię tak, jak podał je prowadzący.';
 const pgo=()=>{if(!live||PH.i<0||live.screen!=='pass'||me()!==live.turn%live.n)return;
   const now=Date.now();PH.go=live.code;PH.end=now+live.time*1000;
   PH.out={...live,screen:'play',end:PH.end,left:live.time*1000,by:dev,pick:PH.i,log:live.log.map(l=>l.join('')),at:now};
-  live=norm(PH.out);beep(660,.2);cue({id:live.id,turn:live.turn,screen:'play'});phoneRender();scrollTo(0,0);goSend()};
+  live=norm(PH.out);cue({id:live.id,turn:live.turn,screen:'play'});phoneRender();scrollTo(0,0);goSend()};
 // ponawiaj, dopóki start nie dotrze; gdyby prowadzący nadpisał go starszym stanem, poproś go wprost
 const goSend=()=>{if(!follow||!live||!PH.go)return;if(live.code!==PH.go){PH.go=0;PH.out=null;return}
   const x=PH.out;if(x)ref?.set(x).then(()=>{if(PH.out===x)PH.out=null},()=>{});
@@ -373,7 +385,7 @@ const newGame=again=>{
 const left=()=>S.g.end?Math.max(0,S.g.end-Date.now()):S.g.left;
 const play=()=>{S.g.end=Date.now()+S.g.left;last=null};
 const pause=()=>{if(S.g.end){S.g.left=left();S.g.end=0}};
-const award=list=>{const r=Array(N()).fill(0);list.forEach(i=>r[i]=1);if(list.length&&S.set.bonus)r[who()]=1;S.g.log[S.g.turn]=r;pause();letSleep();if(list.length){beep(523);beep(659,.12,.12);beep(784,.3,.24)}go('result')};
+const award=list=>{const r=Array(N()).fill(0);list.forEach(i=>r[i]=1);if(list.length&&S.set.bonus)r[who()]=1;S.g.log[S.g.turn]=r;pause();letSleep();go('result')};
 const next=()=>{if(S.g.turn+1>=S.set.rounds*N())return go('end');S.g.turn++;S.g.word=null;S.g.opts=null;if(zoom())S.g.code=newCode();go('pass')};
 
 const top=()=>`<div class="top"><span>Runda ${Math.floor(S.g.turn/N())+1} z ${S.set.rounds}</span><button id="b-menu">Menu</button></div>`;
@@ -465,7 +477,7 @@ const render=()=>{
 const liveTick=()=>{if(!follow||live?.screen!=='play')return;
   if(live.end&&live.end<=Date.now()){live=overdue(live);cue({id:live.id,turn:live.turn,screen:'up'});phoneRender();return}
   const e=$('#num');if(!e)return;const ms=liveLeft(),n=Math.ceil(ms/1000);
-  if(e.textContent!==String(n)){if(live.end&&n<=10&&n>0&&e.textContent)beep(n<=3?880:660);e.textContent=n}e.classList.toggle('low',n<=10&&!!live.end);const f=$('#fill');if(f)f.style.transform=`scaleY(${ms/(live.time*1000)})`};
+  if(e.textContent!==String(n)){if(live.end&&n<=10&&n>0&&e.textContent)jingle(n<=3?'last':'tick');e.textContent=n}e.classList.toggle('low',n<=10&&!!live.end);const f=$('#fill');if(f)f.style.transform=`scaleY(${ms/(live.time*1000)})`};
 setInterval(liveTick,200);
 
 let last=null;
@@ -476,9 +488,9 @@ const tick=()=>{
   if(num.dataset.peek!=='1')num.textContent=n;
   num.classList.toggle('low',n<=10&&!!S.g.end);
   $('#fill').style.transform=`scaleY(${ms/(S.set.time*1000)})`;
-  if(S.g.end&&last!==null&&n<last&&n<=10&&n>0)beep(n<=3?880:660);
+  if(S.g.end&&last!==null&&n<last&&n<=10&&n>0)jingle(n<=3?'last':'tick');
   last=n;
-  if(S.g.end&&ms<=0){S.g.left=0;S.g.end=0;S.g.fix=false;letSleep();beep(330,.35,0,.4);beep(220,.8,.3,.4);menu.close();go('up')}
+  if(S.g.end&&ms<=0){S.g.left=0;S.g.end=0;S.g.fix=false;letSleep();menu.close();go('up')}
 };
 setInterval(tick,100);
 
@@ -560,7 +572,7 @@ const start=d=>{const o=d?.set?d:load();
   if(S.screen==='play'&&S.g)pause();
   if(!enter())render();
   if(S.g&&!follow)cue(cueOf(state()),true);
-  fetchZoo();connect()};
+  connect()};
 const hot=window.claude?.hot;hot?.snapshot(()=>S);
 hot?.ready?hot.ready(start):start(hot?.data);
 }
