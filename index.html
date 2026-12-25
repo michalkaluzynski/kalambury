@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="pl"><head><meta charset="utf-8">
+<title>Kalambury</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22><rect width=%2264%22 height=%2264%22 rx=%2214%22 fill=%22%235cc0ff%22/><path d=%22M18 60V28a14 16 0 0 1 28 0v32z%22 fill=%22%23ffcb3d%22 stroke=%22%231d1538%22 stroke-width=%223%22/><circle cx=%2227%22 cy=%2230%22 r=%223%22/><circle cx=%2237%22 cy=%2230%22 r=%223%22/></svg>">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&family=Baloo+2:wght@800&display=swap">
+<style>
+:root{color-scheme:light;--ink:#1d1538;--paper:#fffdf8;--a:#ff7a66;--b:#ffcb3d;--c:#5cc0ff;--d:#7fdc8c;--e:#c9a6ff;--f:#ffa24a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--c);color:var(--ink);font:500 17px/1.45 Figtree,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}
+h1,h2,.num,.word{font-family:"Baloo 2","Arial Black",sans-serif;font-weight:800;line-height:1.05;margin:0;text-wrap:balance}
+p{margin:0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+#app{min-height:100%;display:flex;flex-direction:column;position:relative;isolation:isolate}
+.in{width:100%;max-width:520px;margin:0 auto;flex:1;display:flex;flex-direction:column;gap:16px;padding:max(16px,env(safe-area-inset-top)) max(20px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(20px,env(safe-area-inset-left))}
+.mid{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:14px}
+.big{display:block;width:100%;min-height:64px;padding:12px 18px;border:0;border-radius:20px;background:var(--ink);color:#fff;font-weight:800;font-size:20px;line-height:1.2;overflow-wrap:anywhere}
+.big:active,.line:active{transform:translateY(2px)}
+.line{min-height:48px;padding:8px 10px;border:2.5px solid var(--ink);border-radius:16px;background:transparent;font-weight:700}
+.line:disabled{opacity:.45}
+.row{display:flex;gap:10px}.row>*{flex:1}
+.top{display:flex;justify-content:space-between;align-items:center;font-weight:700;min-height:44px;gap:12px}
+.top button{border:0;background:transparent;font-weight:700;min-height:44px;padding:0 4px;text-decoration:underline;text-underline-offset:4px}
+svg.fig{display:block;overflow:visible}
+
+/* start */
+.hero{padding:max(14px,env(safe-area-inset-top)) 20px 0;text-align:center;overflow:hidden;position:relative}
+.hero h1{font-size:clamp(38px,11vw,52px)}
+.hero claude-share{position:absolute;right:12px;top:max(8px,env(safe-area-inset-top))}
+.stage{display:flex;justify-content:center;align-items:flex-end;max-width:480px;margin:6px auto 0;height:clamp(190px,31vh,270px)}
+.stage svg{height:78%;width:32%}.stage svg:nth-child(2){height:100%;width:36%}
+.sheet{background:var(--paper);flex:1}
+.sheet .in{padding-top:20px;gap:20px}
+fieldset{border:0;margin:0;padding:0}
+legend{font-weight:800;padding:0;margin-bottom:8px}
+.names{display:grid;gap:8px}
+.names label{display:flex;align-items:center;gap:10px}
+.names i{flex:none;width:44px;height:48px;border-radius:14px;display:grid;place-items:end center;overflow:hidden}
+.names svg{width:34px}
+.names input{flex:1;height:48px;padding:0 14px;border:2.5px solid var(--ink);border-radius:14px;background:#fff;font-weight:700}
+.names input::placeholder{color:#6d6787;opacity:1}
+.seg{display:flex;border:2.5px solid var(--ink);border-radius:16px;overflow:hidden;background:#fff}
+.seg label{flex:1;position:relative;text-align:center;font-weight:700;font-size:16px;display:grid;place-items:center;min-height:46px;padding:4px}
+.seg label+label{border-left:2.5px solid var(--ink)}
+.seg input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:pointer}
+.seg label:has(:checked){background:var(--b)}
+.seg label:has(:focus-visible){outline:3px solid var(--ink);outline-offset:-6px}
+.hint{font-size:15px;margin-top:6px}
+.start{position:sticky;bottom:0;background:var(--paper);padding:10px 0 4px;margin-bottom:-10px;z-index:1}
+
+.codein{width:100%;max-width:300px;height:76px;border:3px solid var(--ink);border-radius:20px;background:#fff;text-align:center;font:800 44px/1 "Baloo 2","Arial Black",sans-serif;letter-spacing:.12em}
+.codein::placeholder{color:#b9b4cb;opacity:1}
+.guess.many{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.guess.many button{padding:14px 8px;font-size:18px}.guess.many svg{display:none}
+.card{background:var(--paper);border-radius:22px;padding:14px 20px;width:100%}
+.who{font-size:clamp(38px,12vw,58px);overflow-wrap:anywhere}
+.join{display:flex;gap:16px;align-items:center;margin-top:-6px}.join svg{flex:none;width:132px;height:132px;border-radius:14px}.join div{flex:1;display:grid;gap:8px;font-size:15px}.join b{font-size:17px}#qrbox svg{display:block;width:100%;height:auto}
+/* karta i stoper */
+.word{font-size:clamp(34px,11vw,56px);overflow-wrap:break-word;hyphens:auto}
+.opts{display:grid;gap:10px;width:100%}
+.opts label{position:relative;display:block;background:var(--paper);border:3px solid transparent;border-radius:20px;padding:12px 52px 12px 18px;text-align:left;line-height:1.3;cursor:pointer}
+.opts span{display:block;font-size:15px}
+.opts strong{display:block;font:800 25px/1.1 "Baloo 2","Arial Black",sans-serif;overflow-wrap:break-word}
+.opts input{appearance:none;-webkit-appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;border-radius:17px;cursor:pointer}
+.opts label::after{content:"";position:absolute;right:16px;top:50%;width:24px;height:24px;margin-top:-12px;border:3px solid var(--ink);border-radius:50%}
+.opts label:has(:checked){border-color:var(--ink)}
+.opts label:has(:checked)::after{background:var(--ink);box-shadow:inset 0 0 0 4px var(--paper)}
+.big:disabled{background:transparent;color:var(--ink);box-shadow:inset 0 0 0 2.5px var(--ink);cursor:default}
+.fill{position:absolute;inset:auto 0 0;height:100%;z-index:-1;transform-origin:bottom}
+.num{font-size:clamp(120px,44vw,230px);line-height:.9;font-variant-numeric:tabular-nums}
+.num.low{animation:p 1s infinite}
+@keyframes p{50%{transform:scale(1.07)}}
+.peek{touch-action:none}
+.guess{display:flex;gap:10px}
+.guess button{flex:1;border:0;border-radius:22px;padding:12px 8px 14px;font-weight:800;font-size:20px;line-height:1.15;display:grid;justify-items:center;gap:8px;overflow-wrap:anywhere;box-shadow:inset 0 0 0 3px var(--ink)}
+.guess svg{height:64px}
+.score{width:100%;display:grid;gap:8px;text-align:left}
+.score div{position:relative;display:flex;align-items:center;gap:10px;border-radius:16px;background:var(--paper);padding:6px 16px 6px 10px;min-height:56px;font-weight:700;font-size:18px}
+.score span{flex:1;overflow-wrap:anywhere}
+.score b{font:800 28px/1 "Baloo 2",sans-serif}
+.score em{font-style:normal;font-weight:800;font-size:15px;background:var(--ink);color:#fff;border-radius:10px;padding:2px 8px}
+.score i{flex:none;width:40px;height:42px;border-radius:12px;display:grid;place-items:end center;overflow:hidden}.score svg{width:30px}
+dialog{border:0;border-radius:24px;padding:24px 20px;width:min(400px,calc(100vw - 32px));background:var(--paper);color:var(--ink)}
+dialog::backdrop{background:#1d1538b0}
+dialog h2{font-size:28px;margin-bottom:16px}dialog div{display:grid;gap:10px}
+@media(max-height:620px){.opts label{padding-block:7px}.opts strong{font-size:21px}.num{font-size:110px}.guess svg{display:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+</style></head><body>
+<main id="app"></main>
+<dialog id="menu"><h2>Przerwa w grze</h2><div>
+<button class="big" id="m-back">Gramy dalej</button>
+<button class="line" id="m-end">Zakończ i pokaż wyniki</button>
+<button class="line" id="m-new">Porzuć grę i wróć do ustawień</button></div></dialog>
+<dialog id="qr"><h2>Dołącz z telefonu</h2><div id="qrbox"></div><div><button class="big" id="qr-close">Zamknij</button></div></dialog>
+<video id="awake" src="awake.mp4" playsinline loop hidden></video>
+<script src="words.js"></script>
+<script src="lib/qrcode.js"></script>
+<script src="lib/mqtt.min.js"></script>
+<script src="sync.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s), app=$('#app'), awake=$('#awake'), menu=$('#menu');
+const COL=['a','b','c','d','e','f','a','b','c','d'].map(x=>`var(--${x})`);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const KEY='kalambury3', PICKS=3;
+let S={screen:'setup',set:{names:['','',''],zoom:false,znames:['','','','',''],mode:'p',level:'m',fun:'m',time:60,rounds:3,bonus:true},used:[],g:null};
+
+const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}};
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
+const list=()=>S.set.zoom?S.set.znames:S.set.names;
+const name=i=>(list()[i]||'').trim()||'Gracz '+(i+1);
+const N=()=>S.g?.n||3, all=()=>[...Array(N()).keys()], zoom=()=>!!S.g?.code;
+const pts=n=>n+(n===1?' punkt':n%10>1&&n%10<5&&(n%100<12||n%100>14)?' punkty':' punktów');
+const who=()=>S.g.turn%N(), others=()=>all().slice(1).map(d=>(who()+d)%N());
+const mode=()=>S.set.mode==='x'?(Math.floor(S.g.turn/N())%2?'r':'p'):S.set.mode;
+const scores=()=>{const t=Array(N()).fill(0);S.g.log.forEach(l=>l.forEach((n,i)=>t[i]+=n));return t};
+
+/* postać: kolor i poza */
+const POSE={
+ act:'M30 78 Q8 62 14 34 M90 78 Q114 74 108 44 M48 124 L42 156 H32 M72 122 Q92 132 100 118 L108 122',
+ think:'M30 82 Q10 96 26 108 M90 84 Q108 78 84 66 M48 124 V156 H38 M72 124 V156 H82',
+ draw:'M30 82 Q14 98 28 108 M90 80 Q108 74 112 52 M48 124 V156 H38 M72 124 V156 H82',
+ cheer:'M30 78 Q10 58 16 28 M90 78 Q110 58 104 28 M48 124 V156 H38 M72 124 V156 H82'};
+let uid=0;
+const fig=(i,pose,extra='')=>{const id='f'+uid++,o=pose==='think';return `<svg class="fig" viewBox="0 0 120 160" aria-hidden="true">
+<ellipse cx="60" cy="157" rx="44" ry="5" fill="#1d1538" opacity=".18"/>
+<path d="${POSE[pose]}" fill="none" stroke="#1d1538" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+<clipPath id="${id}"><path d="M28 72 Q26 18 60 18 Q94 18 92 72 L94 112 Q92 130 60 130 Q28 130 26 112Z"/></clipPath>
+<g clip-path="url(#${id})"><rect width="120" height="160" fill="${COL[i]}"/><path d="M78 0 Q98 80 66 140 H120 V0Z" fill="#1d1538" opacity=".14"/><path d="M36 60 Q36 32 54 26" stroke="#fff" stroke-width="6" stroke-linecap="round" fill="none" opacity=".7"/></g>
+<path d="M28 72 Q26 18 60 18 Q94 18 92 72 L94 112 Q92 130 60 130 Q28 130 26 112Z" fill="none" stroke="#1d1538" stroke-width="5"/>
+<circle cx="48" cy="60" r="9" fill="#fff"/><circle cx="72" cy="60" r="9" fill="#fff"/><circle cx="${o?50:48}" cy="${o?56:61}" r="4.5" fill="#1d1538"/><circle cx="${o?74:72}" cy="${o?56:61}" r="4.5" fill="#1d1538"/>
+${o?'<path d="M54 82 Q60 78 66 82" fill="none" stroke="#1d1538" stroke-width="4" stroke-linecap="round"/>':'<path d="M48 78 Q60 96 72 78Z" fill="#1d1538"/>'}
+${i%3===0?'<path d="M60 18 Q56 4 68 2" fill="none" stroke="#1d1538" stroke-width="5" stroke-linecap="round"/>':i%3===1?'<path d="M44 20 L48 4 L60 15 L72 4 L76 20" fill="#fff" stroke="#1d1538" stroke-width="4" stroke-linejoin="round"/>':'<path d="M34 34 Q60 -8 86 34 Q60 24 34 34Z" fill="#fff" stroke="#1d1538" stroke-width="4" stroke-linejoin="round"/>'}
+${pose==='draw'?'<path d="M106 62 L118 26 L125 29 L114 65 L105 71Z" fill="#fff" stroke="#1d1538" stroke-width="3" stroke-linejoin="round"/>':''}${extra}</svg>`};
+const head=i=>fig(i,'cheer').replace('0 0 120 160','18 0 84 96');
+const Q='<text x="60" y="-8" text-anchor="middle" font-family="Baloo 2,sans-serif" font-weight="800" font-size="34" fill="#1d1538">?</text>';
+
+/* losowanie bez powtórek; cfg = {mode, fun, level}, used = hasła już pokazane */
+const draw=(cfg,src,used,rnd,skip)=>{
+  const pool=[];
+  for(const [cat,k,l,list] of src) if((k==='b'||k===cfg.mode)&&(cfg.level==='m'||+cfg.level===l)) for(const t of list.split('|')){const [w,x]=t.split('~');pool.push({cat,w,x})}
+  let free=pool.filter(x=>!used.includes(x.w));
+  if(!free.length){const seen=new Set(pool.map(x=>x.w));used.splice(0,used.length,...used.filter(w=>!seen.has(w)));free=pool}
+  let cats=[...new Set(free.map(x=>x.cat))];const fresh=cats.filter(c=>!skip.includes(c));if(fresh.length)cats=fresh;
+  const c=cats[rnd()*cats.length|0], f=free.filter(x=>x.cat===c), p=f[rnd()*f.length|0];
+  used.push(p.w); return p;
+};
+// Wszystkie: dwa śmieszne i jedno klasyczne, w losowej kolejności
+const deal=(cfg,used,rnd)=>{const o=[],f=cfg.fun,src=f==='f'?[FUNNY,FUNNY,FUNNY]:f==='k'?[WORDS,WORDS,WORDS]:[FUNNY,FUNNY,WORDS];
+  for(const x of src)o.push(draw(cfg,x,used,rnd,o.map(y=>y.cat)));
+  return o.map(x=>[rnd(),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1])};
+
+/* Kod hasła (gra przez Zoom): pięć cyfr koduje ustawienia i ziarno losowania,
+   więc każdy telefon sam wylicza z niego te same trzy hasła, bez serwera. */
+const MODES=['p','r'],FUNS=['m','f','k'],LEVELS=['m','1','2'],CFG=18;
+const rng=a=>()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const fromCode=n=>{const c=n%CFG,cfg={mode:MODES[c%2],fun:FUNS[(c>>1)%3],level:LEVELS[c/6|0]};return{cfg,opts:deal(cfg,[],rng(n))}};
+const newCode=()=>{
+  const c=MODES.indexOf(mode())+2*FUNS.indexOf(S.set.fun)+6*LEVELS.indexOf(S.set.level);
+  let best,min=9;
+  for(let i=0;i<150&&min;i++){const n=(556+(Math.random()*4999|0))*CFG+c,hit=fromCode(n).opts.filter(o=>S.used.includes(o.w)).length;if(hit<min){min=hit;best=n}}
+  for(const o of fromCode(best).opts)if(!S.used.includes(o.w))S.used.push(o.w);
+  if(S.used.length>350)S.used.splice(0,120);
+  return best};
+let guest=null; // {code,opts,word,err}: telefon osoby, która wpisuje kod
+
+/* dźwięk i wygaszanie ekranu */
+let ac,lock;
+const beep=(f,d=.12,at=0,v=.25)=>{if(!ac)return;try{const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;o.frequency.value=f;o.type='triangle';g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.001,t+d);o.connect(g).connect(ac.destination);o.start(t);o.stop(t+d)}catch{}};
+const stayAwake=async()=>{
+  try{ac??=new (window.AudioContext||webkitAudioContext)();ac.resume()}catch{}
+  const v=awake.play()?.catch(()=>{});
+  try{lock=await navigator.wakeLock.request('screen');await v;awake.pause()}catch{}
+};
+const letSleep=()=>{awake.pause();lock?.release?.().catch(()=>{});lock=null};
+
+/* Wspólny stan: ekran prowadzący zapisuje go w jednym dokumencie, telefony tylko czytają.
+   Bez zalogowania do Claude baza jest niedostępna i zostają same kody. */
+const WEB=!!window.KalSync;       // zwykła strona: telefony łączą się przez sync.js, bez kont
+const FRESH=6*36e5, ROOM=/^#g-([a-z0-9]{20})$/;
+let follow='', closeRoom=null, hostRoom='';
+const myRoom=()=>{if(!hostRoom){try{hostRoom=localStorage.getItem(KEY+'room')||''}catch{}
+  if(!/^[a-z0-9]{20}$/.test(hostRoom)){hostRoom=KalSync.newRoom();try{localStorage.setItem(KEY+'room',hostRoom)}catch{}}}return hostRoom};
+const joinUrl=()=>location.href.split('#')[0]+'#g-'+myRoom();
+let ref=null, live=null, liveState='wait', sending=false, queued=null, sendFail=false;
+const state=()=>({id:S.g.id||'',screen:S.screen==='up'&&S.g.fix?'result':S.screen,n:N(),names:all().map(name),turn:S.g.turn,rounds:S.set.rounds,time:S.set.time,
+  log:S.g.log.map(l=>l.join('')),end:S.g.end||0,left:S.g.left||0,code:S.g.code,mode:mode(),at:Date.now()});
+const send=async d=>{queued=d;if(!ref||sending)return;sending=true;let tries=0;
+  while(queued){const x=queued;queued=null;
+    try{await ref.set(x);sendFail=false;tries=0}
+    catch(e){sendFail=true;if(e?.code==='unavailable'&&tries++<3){await new Promise(z=>setTimeout(z,800*tries));queued??=x}}
+    notes()}
+  sending=false};
+const push=()=>{if(S.g&&zoom()&&!follow)send(state())};
+const num=(v,lo,hi)=>Math.min(hi,Math.max(lo,Number(v)||0));
+// dane z bazy traktujemy jak obce: tylko liczby w zakresach i tekst
+const norm=d=>{if(!d||!['pass','play','up','result','end'].includes(d.screen)||Date.now()-num(d.at,0,9e15)>FRESH)return null;
+  const n=num(d.n,3,10)|0;
+  return{id:String(d.id),screen:d.screen,n,names:Array.from({length:n},(_,i)=>String(d.names?.[i]??'Gracz '+(i+1)).slice(0,16)),turn:num(d.turn,0,999)|0,rounds:num(d.rounds,1,99)|0,time:num(d.time,1,600),
+    log:(Array.isArray(d.log)?d.log:[]).slice(0,999).map(l=>Array.from({length:n},(_,i)=>String(l)[i]==='1'?1:0)),end:num(d.end,0,9e15),left:num(d.left,0,6e5),code:num(d.code,0,99999)|0,mode:d.mode==='r'?'r':'p'}};
+const liveLeft=()=>num(live.end?live.end-Date.now():live.left,0,live.time*1000);
+const NOTE=WEB?{wait:'Łączę się z grą…',late:'Brak połączenia ze wspólną grą. Próbuję dalej, a kod działa bez połączenia.',off:'Żeby widzieć wynik i zegar, zeskanuj kod QR z ekranu prowadzącego. Sam kod hasła działa i bez tego.',on:'Wspólna gra jeszcze się nie zaczęła. Gdy ruszy, wynik i zegar pojawią się tu same.'}:{wait:'Łączę się z grą…',late:'Nie udało się połączyć ze wspólną grą. Kod działa bez połączenia.',off:'Wspólny wynik i zegar widać po zalogowaniu do Claude. Kod działa bez logowania.',on:'Wspólna gra jeszcze się nie zaczęła. Gdy ruszy, wynik i zegar pojawią się tu same.'};
+const notes=()=>{const c=$('#livenote');if(c)c.textContent=guest?NOTE[liveState]:!ref&&liveState==='wait'?'Łączę się z innymi telefonami…':sendFail||!ref?'Wynik nie trafia teraz na inne telefony. Gra i kody działają dalej.':WEB?'Połączone telefony widzą wynik i zegar na żywo.':'Zalogowane telefony widzą wynik i zegar na żywo.'};
+const connect=async()=>{
+  if(WEB&&!follow&&!S.set.zoom){liveState='off';notes();return}
+  if(WEB){closeRoom?.();ref=null;live=null;liveState='wait'}
+  const slow=setTimeout(()=>{if(liveState==='wait'){liveState='late';notes()}},10000);
+  let db=null,mine={};try{db=WEB?await KalSync.open(follow||myRoom()):await window.claude?.use?.('db')}catch{}
+  if(WEB&&db)closeRoom=()=>{mine.off=true;clearTimeout(slow);db.close()};
+  if(!db){clearTimeout(slow);liveState='off';notes();return}
+  ref=db.doc('gry/aktualna');let first=true;
+  ref.onSnapshot(s=>{if(mine.off)return;
+    const d=norm(s.data()),sure=!s.metadata?.fromCache;
+    if(sure){clearTimeout(slow);liveState='on'}
+    const moved=d?.code!==live?.code||d?.turn!==live?.turn||d?.id!==live?.id;live=d;
+    // po odświeżeniu ekranu prowadzącego zegar stoi: przekaż to telefonom
+    if(first&&sure){first=false;if(d&&S.g?.id===d.id&&d.screen==='play'&&S.screen==='play'&&!queued&&!sending)push()}
+    if(guest){if(guest.auto&&(moved||!d||!['pass','play'].includes(d.screen))){guest.opts=null;guest.word=null;guest.auto=false}
+      if(view()!==shown||view()==='live'||guest.auto)render()}
+    notes()},()=>{clearTimeout(slow);liveState='late';live=null;ref=null;if(guest&&view()!==shown)render();notes()});
+  if(queued)send(queued);notes()};
+let shown='';
+const view=()=>guest.opts?'pick':live&&!guest.manual?'live':'code';
+
+/* przebieg gry */
+const go=s=>{S.screen=s;save();render();scrollTo(0,0);push()};
+const newGame=()=>{if(WEB&&S.set.zoom&&(follow||!ref)){follow='';connect()}S.g={id:Math.random().toString(36).slice(2),n:list().length,turn:0,log:[],word:null,opts:null,left:0,end:0};if(S.set.zoom)S.g.code=newCode();go('pass')};
+const left=()=>S.g.end?Math.max(0,S.g.end-Date.now()):S.g.left;
+const play=()=>{S.g.end=Date.now()+S.g.left;last=null};
+const pause=()=>{if(S.g.end){S.g.left=left();S.g.end=0}};
+const award=list=>{const r=Array(N()).fill(0);list.forEach(i=>r[i]=1);if(list.length&&S.set.bonus)r[who()]=1;S.g.log[S.g.turn]=r;pause();letSleep();if(list.length){beep(523);beep(659,.12,.12);beep(784,.3,.24)}go('result')};
+const next=()=>{if(S.g.turn+1>=S.set.rounds*N())return go('end');S.g.turn++;S.g.word=null;S.g.opts=null;if(zoom())S.g.code=newCode();go('pass')};
+
+const top=()=>`<div class="top"><span>Runda ${Math.floor(S.g.turn/N())+1} z ${S.set.rounds}</span><button id="b-menu">Przerwa</button></div>`;
+const seg=(k,title,opts,hint='')=>`<fieldset><legend>${title}</legend><div class="seg">${opts.map(([v,t])=>`<label><input type="radio" name="${k}" id="${k}-${v}" value="${v}" ${String(S.set[k])===String(v)?'checked':''}>${t}</label>`).join('')}</div>${hint}</fieldset>`;
+const board=(add,t=scores(),nm=all().map(name))=>`<div class="score">${t.map((_,i)=>i).sort((a,b)=>t[b]-t[a]).map(i=>`<div><i style="background:${COL[i]}">${head(i)}</i><span>${esc(nm[i])}</span>${add?.[i]?`<em>+${add[i]}</em>`:''}<b aria-label="${pts(t[i])}">${t[i]}</b></div>`).join('')}</div>`;
+const guessers=()=>`<div class="guess${N()>3?' many':''}">${others().map(i=>`<button data-g="${i}" style="background:${COL[i]}">${fig(i,'cheer')}${esc(name(i))}</button>`).join('')}</div>
+<div class="row">${N()>3?'':'<button class="line" id="b-both">Równocześnie</button>'}<button class="line" id="b-none">Nikt</button></div>`;
+
+const options=(opts,word)=>`<div class="opts" role="radiogroup" aria-label="Hasła do wyboru">${opts.map((o,i)=>`<label><input type="radio" name="pick" id="pick-${i}" value="${i}" ${word?.w===o.w?'checked':''}><span>${esc(o.cat)}</span><strong lang="pl">${esc(o.w)}</strong>${o.x?`<span>Po zamianie: ${esc(o.x)}</span>`:''}</label>`).join('')}</div>`;
+const goText=()=>S.g.word?`Start, ${S.set.time} sekund`:'Najpierw wybierz hasło';
+
+const liveBoard=add=>{const t=Array(live.n).fill(0);live.log.forEach(l=>l.forEach((v,i)=>t[i]+=v));return board(add,t,live.names)};
+const G={
+live:()=>{const L=live,i=L.turn%L.n,s=L.screen,run=s==='play',nm=esc(L.names[i]),r=L.log[L.turn];
+ const t=Array(L.n).fill(0);L.log.forEach(l=>l.forEach((v,j)=>t[j]+=v));const mx=Math.max(...t),w=t.flatMap((v,j)=>v===mx?[j]:[]);
+ const hit=r?.some((v,j)=>v&&j!==i);
+ const head={pass:`<p>${L.mode==='r'?'Zaraz rysuje':'Zaraz pokazuje'}</p><h1 class="who">${nm}</h1>`,
+  play:`<p>${L.mode==='r'?'Rysuje':'Pokazuje'} <b>${nm}</b></p><div class="num" id="num" role="timer"></div>${L.end?'':'<p>Pauza</p>'}`,
+  up:'<h1 class="who">Koniec czasu!</h1>',result:`<h1 class="who">${hit?'Zgadnięte!':'Nikt nie zgadł'}</h1>`,
+  end:`<h1 class="who">${w.length===1?'Wygrywa '+esc(L.names[w[0]]):'Remis!'}</h1>`}[s];
+ return `${run?`<div class="fill" id="fill" style="background:${COL[i]}"></div>`:''}<div class="in"><div class="top"><span>${s==='end'?'Koniec gry':`Runda ${Math.min(L.rounds,Math.floor(L.turn/L.n)+1)} z ${L.rounds}`}</span><button id="b-leave">Wyjdź</button></div><div class="mid">${head}${liveBoard(s==='result'?r:null)}
+ ${s==='pass'||run?'<button class="line" id="b-manual">Wpisz kod ręcznie</button>':''}</div>
+ ${s==='pass'||run?`<button class="big" id="b-me">To ja, ${nm}. Pokaż mi hasła</button>`:''}</div>`},
+code:()=>`<div class="in"><div class="top"><span>Kod hasła</span><button id="b-leave">Wróć</button></div><div class="mid">${fig(4,'think',Q).replace('class="fig"','class="fig" style="height:min(24vh,180px);margin-top:30px"')}
+<h1 style="font-size:36px"><label for="codein">Wpisz kod z ekranu gry</label></h1>
+<input id="codein" class="codein" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="00000" value="${esc(guest.code)}">
+<p id="codeerr" role="alert">${guest.err||'Kod wpisuje tylko osoba, która teraz pokazuje lub rysuje.'}</p><p class="hint" id="livenote"></p>${live?'<button class="line" id="b-tolive">Wróć do wspólnej gry</button>':''}</div>
+<button class="big" id="b-open">Pokaż mi hasła</button></div>`,
+pick:()=>`<div class="in"><div class="top"><span>${guest.auto?'Tylko dla Ciebie':'Kod '+esc(guest.code)}</span><button id="${guest.auto?'b-hide':'b-leave'}">Wróć</button></div><div class="mid">${guest.auto&&live?.screen==='play'?'<div class="num" id="num" role="timer" style="font-size:96px"></div>':'<h1 style="font-size:32px">Wybierz hasło</h1>'}
+${options(guest.opts,guest.word)}<p>${guest.mode==='r'?'Rysuj na kartce do kamery, bez liter i cyfr.':'Pokazuj do kamery, bez słów i dźwięków.'}<br>Zostaw ten ekran dla siebie i powiedz „start”, gdy wszystko gotowe.</p></div>
+${guest.auto?'':'<button class="big" id="b-nextcode">Mam następny kod</button>'}</div>`
+};
+const qrSvg=()=>{const q=qrcode(0,'M');q.addData(joinUrl());q.make();return q.createSvgTag({scalable:true,margin:2})};
+const V={
+setup:()=>`<header class="hero"><h1>Kalambury</h1><div class="stage">${fig(0,'think',Q)}${fig(1,'act')}${fig(2,'think',Q)}</div></header>
+<div class="sheet"><div class="in">
+<button class="line" id="b-code">${WEB?'Mam kod hasła':'Dołącz z telefonu'}</button>
+${seg('zoom','Gdzie gramy',[[false,'Razem w domu'],[true,'Przez Zoom']],'<p class="hint" id="h-zoom"></p>')}${WEB&&S.set.zoom?`<section class="join">${qrSvg()}<div><b>Dołącz z telefonu</b><p>Zeskanuj kod aparatem albo wyślij link rodzinie. Konto nie jest potrzebne.</p><button class="line" id="b-copy">Kopiuj link</button></div></section>`:''}
+<fieldset><legend>Kto gra</legend><div class="names">${list().map((_,i)=>`<label><i style="background:${COL[i]}">${head(i)}</i><input id="n${i}" maxlength="16" autocomplete="off" enterkeyhint="done" placeholder="Gracz ${i+1}" aria-label="Imię, gracz ${i+1}" value="${esc(list()[i])}"></label>`).join('')}</div>${S.set.zoom?`<div class="row" style="margin-top:10px"><button class="line" id="b-less" ${list().length>3?'':'disabled'}>Usuń ostatnią</button><button class="line" id="b-more" ${list().length<10?'':'disabled'}>Dodaj osobę</button></div><p class="hint">Od 3 do 10 osób. Kolejka idzie w tej kolejności, więc najlepiej wpisać osoby z obu domów na zmianę.</p>`:''}</fieldset>
+${seg('mode','Jak gramy',[['p','Pokazywanie'],['r','Rysowanie'],['x','Na zmianę']],'<p class="hint" id="h-mode"></p>')}
+${seg('fun','Hasła',[['m','Wszystkie'],['f','Śmieszne'],['k','Klasyczne']],'<p class="hint" id="h-fun"></p>')}
+${seg('level','Trudność',[['1','Łatwe'],['m','Mieszane'],['2','Trudne']])}
+${seg('time','Czas na hasło',[[60,'60 s'],[90,'90 s'],[120,'2 min']])}
+${seg('rounds','Liczba rund',[[1,'1'],[2,'2'],[3,'3'],[5,'5'],[8,'8']],'<p class="hint">W każdej rundzie każda osoba prezentuje jedno hasło.</p>')}
+${seg('bonus','Kto dostaje punkt za odgadnięte hasło',[[true,'Obie strony'],[false,'Tylko zgadujący']],'<p class="hint" id="h-bonus"></p>')}
+<div class="start"><button class="big" id="b-start">Zaczynamy</button></div></div></div>`,
+
+pass:()=>{const i=who(),m=mode();if(zoom())return `<div class="in">${top()}<div class="mid">${fig(i,m==='r'?'draw':'act').replace('class="fig"','class="fig" style="height:min(22vh,170px)"')}
+<p>${m==='r'?'Rysuje':'Pokazuje'}</p><h1 style="font-size:clamp(38px,12vw,58px);overflow-wrap:anywhere">${esc(name(i))}</h1>
+<div class="card"><p>Kod hasła</p><p class="word" id="code" style="letter-spacing:.06em">${S.g.code}</p></div>
+<p>${esc(name(i))} wybiera hasło na swoim telefonie: naciska „To ja” we wspólnej grze albo „${WEB?'Mam kod hasła':'Dołącz z telefonu'}” i wpisuje kod. Reszta nie podgląda. Na słowo „start” włączcie zegar.</p><p class="hint" id="livenote"></p>
+<div class="row"><button class="line" id="b-newcode">Inny kod</button>${WEB?'<button class="line" id="b-qr">Pokaż kod QR</button>':''}</div></div>
+<button class="big" id="b-go">Start, ${S.set.time} sekund</button></div>`;return `<div class="in">${top()}<div class="mid">${fig(i,m==='r'?'draw':'act').replace('class="fig"','class="fig" style="height:min(34vh,260px)"')}
+<p>Telefon bierze</p><h1 style="font-size:clamp(44px,14vw,68px);overflow-wrap:anywhere">${esc(name(i))}</h1>
+<p>${m==='r'?'Teraz rysowanie. Przygotuj kartkę i coś do pisania.':'Teraz pokazywanie, bez słów i dźwięków.'}<br>Hasło widzi tylko ta osoba.</p></div>
+<button class="big" id="b-show">Pokaż mi hasło</button></div>`},
+
+secret:()=>`<div class="in">${top()}<div class="mid"><h1 style="font-size:32px">Wybierz hasło</h1>
+${options(S.g.opts,S.g.word)}
+<p>${mode()==='r'?'Rysuj bez liter i cyfr.':'Pokazuj bez słów i dźwięków.'} Po starcie hasła znikną z ekranu, a telefon możesz odłożyć.</p></div>
+<button class="big" id="b-go" ${S.g.word?'':'disabled'}>${goText()}</button></div>`,
+
+play:()=>{const z=zoom(),n=z?0:S.g.word.w.split(' ').length;return `<div class="fill" id="fill" style="background:${COL[who()]}"></div><div class="in">${top()}<div class="mid">
+<p id="clue">${z?`${mode()==='r'?'Rysuje':'Pokazuje'} <b>${esc(name(who()))}</b>`:`<b>${esc(S.g.word.cat)}</b>, ${n===1?'1 słowo':n<5?n+' słowa':n+' słów'}`}</p><div class="num" id="num" role="timer"></div>
+<div class="row" style="width:100%"><button class="line" id="b-pause">${S.g.end?'Pauza':'Wznów'}</button>${z?'':'<button class="line peek" id="b-peek">Podejrzyj</button>'}</div>${z?'':'<p class="hint" id="peekhint" style="margin:0">Przytrzymaj „Podejrzyj”, żeby zobaczyć hasło.</p>'}</div>
+<h2 style="font-size:26px;text-align:center">Kto zgadł?</h2>${guessers()}</div>`},
+
+up:()=>`<div class="in">${top()}<div class="mid"><h1 style="font-size:clamp(48px,15vw,72px)">${S.g.fix?'Poprawka':'Koniec czasu!'}</h1><p>${S.g.fix?'Wybierz jeszcze raz, kto zgadł.':'Czy ktoś zdążył zgadnąć?'}</p></div>${guessers()}</div>`,
+
+result:()=>{const r=S.g.log[S.g.turn],hit=others().filter(i=>r[i]),lastT=S.g.turn+1>=S.set.rounds*N();return `<div class="in">${top()}<div class="mid">${zoom()?`<h1 style="font-size:36px">${hit.length?'Zgadnięte!':'Nikt nie zgadł'}</h1>`:`<p>${hit.length?'Punkt za hasło':'Nikt nie zgadł. To było'}</p><p class="word" lang="pl">${esc(S.g.word.w)}</p>`}${S.g.word?.x?`<p>Po zamianie: <b>${esc(S.g.word.x)}</b></p>`:''}${board(r)}
+<button class="line" id="b-fix">Popraw, kto zgadł</button></div>
+<button class="big" id="b-next">${lastT?'Zobacz wyniki':(zoom()?'Dalej, teraz ':'Dalej, telefon bierze ')+esc(name((who()+1)%N()))}</button></div>`},
+
+end:()=>{const t=scores(),mx=Math.max(...t),w=all().filter(i=>t[i]===mx);return `<div class="in"><div class="mid"><div class="stage" style="width:100%">${w.slice(0,3).map(i=>fig(i,'cheer')).join('')}</div>
+<h1 style="font-size:clamp(38px,12vw,58px);overflow-wrap:anywhere">${w.length===1?'Wygrywa '+esc(name(w[0])):w.length===2?'Remis: '+w.map(i=>esc(name(i))).join(' i '):w.length===N()?'Remis wszystkich':'Remis!'}</h1>${board()}</div>
+<button class="big" id="b-again">Gramy jeszcze raz</button><button class="line" id="b-set">Zmień ustawienia</button></div>`}
+};
+const hints=()=>{const a=$('#h-mode');if(!a)return;
+ $('#h-zoom').textContent=S.set.zoom?'Ten ekran prowadzi grę: udostępnijcie go na Zoomie. Reszta dołącza ze swoich telefonów.':'Jeden telefon krąży między trzema osobami.';
+ a.textContent={p:'Bez słów i dźwięków, tylko gesty.',r:'Na kartce, bez liter i cyfr.',x:'Jedna runda pokazywania, następna rysowania.'}[S.set.mode];
+ $('#h-fun').textContent={m:'Do wyboru zawsze dwa śmieszne i jedno klasyczne.',f:'Powiedzonka, memy, teksty z filmów i reklam, codzienne wpadki.',k:'Zwierzęta, zawody, filmy, przysłowia i inne.'}[S.set.fun];
+ $('#h-bonus').textContent=S.set.bonus?'Po 1 punkcie dla osoby, która zgadła, i dla prezentującej hasło.':'1 punkt dla osoby, która zgadła pierwsza.'};
+const render=()=>{
+  if(guest){shown=view();app.innerHTML=G[shown]();
+    document.body.style.background=shown!=='live'?'var(--e)':live.screen==='play'?'var(--paper)':live.screen==='end'?'var(--b)':COL[live.turn%live.n];
+    notes();liveTick();return}
+  const s=S.screen, t=S.g&&s==='end'?scores():null;
+  app.innerHTML=V[s]();
+  const bg=s==='setup'?'var(--c)':s==='play'?'var(--paper)':s==='end'?COL[(t.indexOf(Math.max(...t))+1)%3]:COL[who()];
+  document.body.style.background=bg;
+  if(s==='setup')hints(); if(s==='play')tick(); notes();
+};
+const liveTick=()=>{if(!guest||live?.screen!=='play')return;const e=$('#num');if(!e)return;const ms=liveLeft(),n=Math.ceil(ms/1000);
+  if(e.textContent!==String(n))e.textContent=n;e.classList.toggle('low',n<=10&&!!live.end);const f=$('#fill');if(f)f.style.transform=`scaleY(${ms/(live.time*1000)})`};
+setInterval(liveTick,200);
+
+let last=null;
+const tick=()=>{
+  if(S.screen!=='play'||guest)return;
+  const ms=left(), n=Math.ceil(ms/1000), num=$('#num');
+  if(!num)return;
+  if(num.dataset.peek!=='1')num.textContent=n;
+  num.classList.toggle('low',n<=10&&!!S.g.end);
+  $('#fill').style.transform=`scaleY(${ms/(S.set.time*1000)})`;
+  if(S.g.end&&last!==null&&n<last&&n<=10&&n>0)beep(n<=3?880:660);
+  last=n;
+  if(S.g.end&&ms<=0){S.g.left=0;S.g.end=0;S.g.fix=false;letSleep();beep(330,.35,0,.4);beep(220,.8,.3,.4);menu.close();go('up')}
+};
+setInterval(tick,100);
+
+const peek=on=>{const c=$('#clue');if(!c||!S.g?.word||c.dataset.on===String(on))return;c.dataset.on=on;
+ if(on){c.dataset.h=c.innerHTML;c.innerHTML=`<b style="font-size:22px">${esc(S.g.word.w)}</b>`}else if(c.dataset.h)c.innerHTML=c.dataset.h};
+app.addEventListener('pointerdown',e=>{if(e.target.closest('#b-peek'))peek(true)});
+app.addEventListener('contextmenu',e=>{if(e.target.closest('button'))e.preventDefault()});
+for(const x of['pointerup','pointercancel','blur'])addEventListener(x,()=>peek(false));
+app.addEventListener('keydown',e=>{if(e.target.id==='b-peek'&&(e.key===' '||e.key==='Enter'))peek(true)});
+addEventListener('keyup',()=>peek(false));
+
+app.addEventListener('input',e=>{const t=e.target;
+  if(/^n\d$/.test(t.id))list()[+t.id[1]]=t.value;
+  else if(t.id==='codein'){guest.code=t.value=t.value.replace(/\D/g,'')}
+  else if(t.name==='pick'&&guest)guest.word=guest.opts[+t.value];
+  else if(t.name==='pick'){S.g.word=S.g.opts[+t.value];const g=$('#b-go');g.disabled=false;g.textContent=goText()}
+  else if(t.name){const v=t.value;S.set[t.name]=/bonus|zoom/.test(t.name)?v==='true':/time|rounds/.test(t.name)?+v:v;hints();if(t.name==='zoom'){const y=scrollY;render();scrollTo(0,y);$('#zoom-'+v).focus({preventScroll:true});if(WEB&&v==='true'&&!ref)connect()}}
+  save()});
+const openCode=()=>{if(S.g?.end){pause();push()}guest={code:'',opts:null,word:null,err:''};render();scrollTo(0,0);if(!follow)$('#codein')?.focus()};
+const readCode=()=>{const n=+guest.code;
+  if(guest.code.length!==5||n<556*CFG){guest.err='Ten kod się nie zgadza. Sprawdź pięć cyfr na ekranie gry.';render();$('#codein').focus();return}
+  const d=fromCode(n);guest.opts=d.opts;guest.mode=d.cfg.mode;guest.word=null;render();scrollTo(0,0)};
+const resize=d=>{const l=S.set.znames;if(d>0)l.push('');else l.pop();save();const y=scrollY;render();scrollTo(0,y);if(d>0)$('#n'+(l.length-1)).focus()};
+app.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='codein')readCode()});
+const enter=()=>{const m=WEB&&ROOM.exec(location.hash);if(m)follow=m[1];if(m||location.hash==='#kod'){openCode();return true}return false};
+addEventListener('hashchange',()=>{if(enter()&&WEB)connect()});
+let was=false;
+app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.g)return award([+b.dataset.g]);
+  if(guest&&!ac)stayAwake();
+  ({'b-code':()=>{stayAwake();openCode()},
+  'b-me':()=>{const d=fromCode(live.code);Object.assign(guest,{opts:d.opts,mode:d.cfg.mode,word:null,auto:true});render();scrollTo(0,0)},
+  'b-hide':()=>{Object.assign(guest,{opts:null,auto:false});render()},
+  'b-manual':()=>{guest.manual=true;render();$('#codein').focus()},'b-tolive':()=>{guest.manual=false;render()},'b-nextcode':()=>{const m=guest.manual;openCode();if(m){guest.manual=true;render();$('#codein').focus()}},'b-leave':()=>{guest=null;if(location.hash)history.replaceState(null,'',location.pathname+location.search);if(follow){follow='';letSleep();connect()}render()},
+  'b-open':readCode,
+  'b-more':()=>resize(1),'b-less':()=>resize(-1),'b-newcode':()=>{S.g.code=newCode();go('pass')},
+  'b-qr':()=>{$('#qrbox').innerHTML=qrSvg();$('#qr').showModal()},
+  'b-copy':()=>{const ok=()=>b.textContent='Skopiowano';navigator.clipboard?.writeText(joinUrl()).then(ok,()=>{b.textContent='Nie udało się, zeskanuj kod'})},
+  'b-start':newGame,'b-again':newGame,'b-set':()=>go('setup'),
+  'b-show':()=>{if(!S.g.opts){S.g.opts=deal({mode:mode(),fun:S.set.fun,level:S.set.level},S.used,Math.random);S.g.word=null}go('secret')},
+  'b-go':()=>{if(!S.g.word&&!zoom())return;stayAwake();S.g.left=S.set.time*1000;play();beep(660,.2);go('play')},
+  'b-pause':()=>{if(S.g.end){pause();letSleep()}else{stayAwake();play()}b.textContent=S.g.end?'Pauza':'Wznów';save();push()},
+  'b-both':()=>award(others()),'b-none':()=>award([]),
+  'b-fix':()=>{S.g.fix=true;go('up')},'b-next':next,
+  'b-menu':()=>{was=!!S.g.end;pause();save();push();menu.showModal()}})[b.id]?.()});
+menu.addEventListener('close',()=>{if(was&&S.screen==='play'){was=false;play();save();push()}});
+$('#qr-close').onclick=()=>$('#qr').close();
+$('#m-back').onclick=()=>menu.close();
+$('#m-end').onclick=()=>{was=false;letSleep();menu.close();go('end')};
+$('#m-new').onclick=()=>{was=false;letSleep();menu.close();if(zoom())send({screen:'closed',at:Date.now()});S.g=null;go('setup')};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.screen==='play'&&S.g.end)stayAwake()});
+
+const start=d=>{const o=d?.set?d:load();
+  if(o?.set&&V[o.screen]&&(o.g||o.screen==='setup'))S={...o,set:{...S.set,...o.set}};
+  if(S.screen==='secret')S.screen='pass';          // po odświeżeniu nie odsłaniaj hasła
+  if(S.screen==='play'&&S.g)pause();
+  if(!enter())render();
+  connect()};
+const hot=window.claude?.hot;hot?.snapshot(()=>S);
+hot?.ready?hot.ready(start):start(hot?.data);
+}
+</script></body></html>
