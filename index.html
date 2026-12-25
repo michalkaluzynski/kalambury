@@ -60,6 +60,7 @@ legend{font-weight:800;padding:0;margin-bottom:8px}
 .who{font-size:clamp(38px,12vw,58px);overflow-wrap:anywhere}
 .line.sure{background:var(--a)}
 .join{display:flex;gap:16px;align-items:center;margin-top:-6px}.join svg{flex:none;width:132px;height:132px;border-radius:14px}.join div{flex:1;display:grid;gap:8px;font-size:15px}.join b{font-size:17px}.names .x{padding:0 12px;font-size:15px}.add{display:flex;gap:10px;margin-top:8px}.add input{flex:1;scroll-margin:90px 0 110px;height:48px;padding:0 14px;border:2.5px dashed var(--ink);border-radius:14px;background:#fff;font-weight:700}.add input::placeholder{color:#6d6787;opacity:1}.add button{flex:none;background:var(--b)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chips label{position:relative}.chips input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0}.chips span{display:grid;place-items:center;min-height:48px;min-width:64px;padding:0 16px;border:2.5px solid var(--ink);border-radius:14px;background:#fff;font-weight:700}.chips input:checked+span{background:var(--b)}.chips input:focus-visible+span{outline:3px solid var(--ink);outline-offset:3px}
 .seats{list-style:none;margin:0;padding:0;display:grid;gap:8px}.seats li{display:flex;align-items:center;gap:10px;background:var(--paper);border-radius:16px;padding:6px 10px;min-height:56px;font-weight:700}.seats i{flex:none;width:40px;height:42px;border-radius:12px;display:grid;place-items:end center;overflow:hidden}.seats svg{width:30px}.seats span{flex:1;overflow-wrap:anywhere;font-size:18px}.seats b,.seats em{font-size:15px;font-style:normal}.seats em{font-weight:500}.seats button{min-height:44px}#qrbox{margin-bottom:16px}#qrbox .seats{margin-top:6px}#qrbox .seats li{background:#efecf7}@media(max-width:480px){.seats b{display:none}}
 /* karta i stoper */
 .word{font-size:clamp(34px,11vw,56px);overflow-wrap:break-word;hyphens:auto}
@@ -111,13 +112,17 @@ const $=s=>document.querySelector(s), app=$('#app'), awake=$('#awake'), menu=$('
 const MAX=20, COL=Array.from({length:MAX},(_,i)=>`var(--${'abcdef'[i%6]})`);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const KEY='kalambury3', PICKS=3;
-let S={screen:'setup',set:{zoom:false,znames:[],mode:'p',level:'m',fun:'m',time:60,rounds:3,bonus:true},used:[],g:null};
+let S={screen:'setup',set:{zoom:false,znames:[],host:0,mode:'p',level:'m',fun:'m',time:60,rounds:3,bonus:true},used:[],g:null};
 
 const load=()=>{try{return JSON.parse(localStorage.getItem(KEY))}catch{return null}};
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch{}};
 const list=()=>S.set.znames;
 const name=i=>(list()[i]||'').trim()||'Gracz '+(i+1);
 const N=()=>S.g?.n||3, all=()=>[...Array(N()).keys()], zoom=()=>!!S.g?.code;
+// przez Zoom prowadzący też gra, ze swojego ekranu: mine = teraz jego kolej, away = hasło jest na cudzym telefonie
+const mine=()=>zoom()&&who()===S.g.host, away=()=>zoom()&&!mine();
+// numer prowadzącego po usunięciu pustych pól
+const hostIn=l=>l[S.set.host]?.trim()?l.slice(0,S.set.host).filter(x=>x.trim()).length:0;
 const pts=n=>n+(n===1?' punkt':n%10>1&&n%10<5&&(n%100<12||n%100>14)?' punkty':' punktów');
 const who=()=>S.g.turn%N(), others=()=>all().slice(1).map(d=>(who()+d)%N());
 const mode=()=>S.set.mode==='x'?(Math.floor(S.g.turn/N())%2?'r':'p'):S.set.mode;
@@ -191,10 +196,10 @@ const myRoom=()=>{if(!hostRoom){try{hostRoom=localStorage.getItem(KEY+'room')||'
 const nk=t=>String(t).trim().toLowerCase().replace(/ł/g,'l').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ');
 let dev='';try{dev=localStorage.getItem(KEY+'dev')||''}catch{}
 if(!/^[a-z0-9]{20}$/.test(dev)){dev=KalSync.newRoom();try{localStorage.setItem(KEY+'dev',dev)}catch{}}
-const seat=i=>S.seats?.[nk(name(i))]||'';
+const seat=i=>zoom()&&i===S.g.host?dev:S.seats?.[nk(name(i))]||'';
 const joinUrl=()=>location.href.split('#')[0]+'#g-'+myRoom();
 let ref=null, live=null, liveState='wait', sending=false, queued=null, sendFail=false;
-const state=()=>({id:S.g.id||'',screen:S.screen==='up'&&S.g.fix?'result':S.screen,n:N(),names:all().map(name),turn:S.g.turn,rounds:S.set.rounds,time:S.set.time,
+const state=()=>({id:S.g.id||'',host:S.g.host??-1,screen:S.screen==='up'&&S.g.fix?'result':S.screen==='secret'?'pass':S.screen,n:N(),names:all().map(name),turn:S.g.turn,rounds:S.set.rounds,time:S.set.time,
   log:S.g.log.map(l=>l.join('')),end:S.g.end||0,left:S.g.left||0,code:S.g.code,mode:mode(),seats:all().map(seat),
   word:S.screen==='result'&&S.g.word?S.g.word.w+(S.g.word.x?' ('+S.g.word.x+')':''):'',at:Date.now()});
 const send=async d=>{queued=d;if(!ref||sending)return;sending=true;let tries=0;
@@ -208,7 +213,7 @@ const num=(v,lo,hi)=>Math.min(hi,Math.max(lo,Number(v)||0));
 // dane z bazy traktujemy jak obce: tylko liczby w zakresach i tekst
 const norm=d=>{if(!d||!['lobby','pass','play','up','result','end'].includes(d.screen)||Date.now()-num(d.at,0,9e15)>FRESH)return null;
   const n=num(d.n,2,MAX)|0;
-  return{id:String(d.id),screen:d.screen,n,names:Array.from({length:n},(_,i)=>String(d.names?.[i]??'Gracz '+(i+1)).slice(0,16)),turn:num(d.turn,0,999)|0,rounds:num(d.rounds,1,99)|0,time:num(d.time,1,600),
+  return{id:String(d.id),host:num(d.host??-1,-1,MAX)|0,screen:d.screen,n,names:Array.from({length:n},(_,i)=>String(d.names?.[i]??'Gracz '+(i+1)).slice(0,16)),turn:num(d.turn,0,999)|0,rounds:num(d.rounds,1,99)|0,time:num(d.time,1,600),
     log:(Array.isArray(d.log)?d.log:[]).slice(0,999).map(l=>Array.from({length:n},(_,i)=>String(l)[i]==='1'?1:0)),end:num(d.end,0,9e15),left:num(d.left,0,6e5),code:num(d.code,0,99999)|0,mode:d.mode==='r'?'r':'p',
     seats:Array.from({length:n},(_,i)=>String(d.seats?.[i]||'')),word:String(d.word||'').slice(0,120)}};
 const liveLeft=()=>num(live.end?live.end-Date.now():live.left,0,live.time*1000);
@@ -238,7 +243,7 @@ const heard=m=>{if(follow||!S.g||!zoom()||!m||!/^[a-z0-9]{20}$/.test(m.dev))retu
   if(m.t==='go'&&S.screen==='pass'&&m.id===S.g.id&&m.turn===S.g.turn&&seat(who())===m.dev){
     S.g.word=fromCode(S.g.code).opts[m.i|0]||null;startClock()}};
 const seatsChanged=()=>{save();push();if(!guest&&['lobby','pass'].includes(S.screen)){const v=$('#app #newname')?.value,f=document.activeElement===$('#app #newname');render();const e=$('#app #newname');if(e&&v!=null){e.value=v;if(f)e.focus({preventScroll:true})}}if($('#qr').open)qrFill()};
-const seatList=()=>`<p class="hint" id="adderr" role="alert" style="font-weight:800;margin:0"></p><ul class="seats">${all().map(i=>`<li><i style="background:${COL[i]}">${head(i)}</i><span>${esc(name(i))}</span>${!zoom()?'':seat(i)?`<b>Dołączył telefon</b><button class="line" data-free="${i}" aria-label="Zwolnij: ${esc(name(i))}">Zwolnij</button>`:'<em>Czeka na telefon</em>'}</li>`).join('')}</ul>${addForm()}`;
+const seatList=()=>`<p class="hint" id="adderr" role="alert" style="font-weight:800;margin:0"></p><ul class="seats">${all().map(i=>`<li><i style="background:${COL[i]}">${head(i)}</i><span>${esc(name(i))}</span>${!zoom()?'':i===S.g.host?'<em>Prowadzący</em>':seat(i)?`<b>Dołączył telefon</b><button class="line" data-free="${i}" aria-label="Zwolnij: ${esc(name(i))}">Zwolnij</button>`:'<em>Czeka na telefon</em>'}</li>`).join('')}</ul>${addForm()}`;
 // zwraca komunikat o błędzie albo '' po dodaniu; w trakcie gry nowa osoba dostaje kolej na końcu bieżącej rundy
 const addPlayer=t=>{t=t.trim().slice(0,16);const l=list(),say=m=>{const e=$('dialog[open] #adderr')||$('#nameerr')||$('#adderr');if(e)e.textContent=m;return m};
   if(!t)return say('Wpisz imię.');
@@ -252,7 +257,7 @@ const addPlayer=t=>{t=t.trim().slice(0,16);const l=list(),say=m=>{const e=$('dia
   else save();
   return ''};
 const free=i=>{const m={...S.seats};delete m[nk(name(i))];S.seats=m;seatsChanged()};
-const invite=()=>`<section class="join">${qrSvg()}<div><b>Dołączcie z telefonów</b><p>Zeskanuj kod aparatem albo wyślij link. Każdy wpisuje na telefonie swoje imię, takie jak na liście.</p><button class="line" id="b-copy">Kopiuj link</button></div></section>`;
+const invite=()=>`<section class="join">${qrSvg()}<div><b>Dołączcie z telefonów</b><p>Zeskanuj kod aparatem albo wyślij link. ${S.g.host>=0?`Każdy oprócz osoby ${esc(name(S.g.host))} wpisuje`:'Każdy wpisuje'} na telefonie swoje imię, takie jak na liście.</p><button class="line" id="b-copy">Kopiuj link</button></div></section>`;
 const qrFill=()=>{const v=$('#qrbox #newname')?.value||'';$('#qrbox').innerHTML=(zoom()?invite():'')+seatList();const e=$('#qrbox #newname');if(e)e.value=v};
 const startClock=()=>{stayAwake();S.g.left=S.set.time*1000;play();beep(660,.2);go('play')};
 
@@ -264,7 +269,7 @@ let phoneShown='';
 const joinSend=()=>{if(!follow||!PH.name)return;
   if(!live||me()>=0){PH.name='';return}
   const i=live.names.findIndex(n=>nk(n)===PH.name);
-  if(i<0||live.seats[i]){PH.err=i<0?NOPE:'To imię ma już inny telefon. Jeśli to pomyłka, prowadzący może je zwolnić.';PH.name='';phoneRender();return}
+  if(i<0||live.seats[i]){PH.err=i<0?NOPE:i===live.host?'To imię prowadzącego, który gra na swoim ekranie. Wpisz swoje.':'To imię ma już inny telefon. Jeśli to pomyłka, prowadzący może je zwolnić.';PH.name='';phoneRender();return}
   if(Date.now()-PH.since>9000)PH.err='Prowadzący nie odpowiada. Ekran gry na komputerze musi być otwarty. Próbuję dalej.';
   ref?.say({t:'join',dev,name:PH.name}).catch(()=>{});phoneRender()};
 const NOPE='Nie ma takiego gracza. Wpisz imię tak, jak podał je prowadzący.';
@@ -306,9 +311,9 @@ const newGame=again=>{
     const pend=S.screen==='setup'&&$('#newname')?.value.trim();if(pend&&addPlayer(pend))return;
     const l=S.set.znames.map(x=>x.trim()).filter(Boolean),dup=l.find((x,i)=>l.findIndex(y=>nk(y)===nk(x))<i);
     if(l.length<2||dup){if(S.screen!=='setup')go('setup');const e=$('#nameerr');e.textContent=dup?`Imię „${dup}” jest na liście dwa razy. Dopisz coś, żeby je odróżnić.`:'Dodaj co najmniej dwie osoby.';$('#newname')?.focus({preventScroll:true});$('.names').scrollIntoView({block:'center'});return}
-    S.set.znames=l;const keep={};for(const x of l)if(S.seats?.[nk(x)])keep[nk(x)]=S.seats[nk(x)];S.seats=keep;
+    S.set.host=hostIn(S.set.znames);S.set.znames=l;const keep={};for(const [i,x] of l.entries())if(!(S.set.zoom&&i===S.set.host)&&S.seats?.[nk(x)])keep[nk(x)]=S.seats[nk(x)];S.seats=keep;
     if(S.set.zoom&&!ref)connect();
-  S.g={id:Math.random().toString(36).slice(2),n:list().length,turn:0,log:[],word:null,opts:null,left:0,end:0};if(S.set.zoom)S.g.code=newCode();go(S.set.zoom&&again!==true?'lobby':'pass')};
+  S.g={id:Math.random().toString(36).slice(2),n:list().length,turn:0,log:[],word:null,opts:null,left:0,end:0};if(S.set.zoom){S.g.code=newCode();S.g.host=S.set.host}go(S.set.zoom&&again!==true?'lobby':'pass')};
 const left=()=>S.g.end?Math.max(0,S.g.end-Date.now()):S.g.left;
 const play=()=>{S.g.end=Date.now()+S.g.left;last=null};
 const pause=()=>{if(S.g.end){S.g.left=left();S.g.end=0}};
@@ -342,6 +347,7 @@ setup:()=>`<header class="hero"><h1>Kalambury</h1><div class="stage">${fig(0,'th
 <button class="line" id="b-code">Mam kod hasła</button>
 ${seg('zoom','Gdzie gramy',[[false,'Razem w domu'],[true,'Przez Zoom']],'<p class="hint" id="h-zoom"></p>')}
 <fieldset><legend>Kto gra</legend><div class="names">${list().map((x,i)=>`<div><i style="background:${COL[i]}">${head(i)}</i><input id="n${i}" maxlength="16" autocomplete="off" enterkeyhint="done" aria-label="Imię, gracz ${i+1}" value="${esc(x)}"><button class="line x" data-del="${i}" aria-label="Usuń: ${esc(x)}">Usuń</button></div>`).join('')}</div>${addForm()}<p class="hint">Dodawaj po jednej osobie, tyle, ile chcesz (od 2 do ${MAX}). Kolejka idzie w tej kolejności.</p><p class="hint" id="nameerr" role="alert" style="font-weight:800"></p></fieldset>
+${S.set.zoom&&list().length?`<fieldset><legend>Kto jest prowadzącym</legend><div class="chips">${list().map((x,i)=>`<label><input type="radio" name="host" id="host-${i}" value="${i}" ${S.set.host===i?'checked':''}><span>${esc(x)}</span></label>`).join('')}</div><p class="hint">Prowadzący gra na tym ekranie i tu wpisuje, kto zgadł. Nie dołącza z drugiego telefonu.</p></fieldset>`:''}
 ${seg('mode','Jak gramy',[['p','Pokazywanie'],['r','Rysowanie'],['x','Na zmianę']],'<p class="hint" id="h-mode"></p>')}
 ${seg('fun','Hasła',[['m','Wszystkie'],['f','Śmieszne'],['k','Klasyczne']],'<p class="hint" id="h-fun"></p>')}
 ${seg('level','Trudność',[['1','Łatwe'],['m','Mieszane'],['2','Trudne']])}
@@ -353,11 +359,14 @@ ${seg('bonus','Kto dostaje punkt za odgadnięte hasło',[[true,'Obie strony'],[f
 lobby:()=>{const c=all().filter(seat).length;return `<div class="in"><div class="top"><span>Połączone: ${c} z ${N()}</span><button id="b-set">Ustawienia</button></div><div class="mid" style="align-items:stretch;text-align:left"><h1 style="font-size:clamp(34px,9vw,46px);text-align:center">Dołączcie do gry</h1>${invite()}${seatList()}<p class="hint" id="livenote" style="text-align:center"></p></div>
 <button class="big" id="b-lgo">${c===N()?'Zaczynamy':'Zaczynamy bez czekania'}</button>${c===N()?'':'<p class="hint" style="text-align:center;margin:0">Osoba bez telefonu dostanie hasło za pomocą kodu z tego ekranu.</p>'}</div>`},
 
-pass:()=>{const i=who(),m=mode();if(zoom())return `<div class="in">${top()}<div class="mid">${fig(i,m==='r'?'draw':'act').replace('class="fig"','class="fig" style="height:min(22vh,170px)"')}
+pass:()=>{const i=who(),m=mode();if(mine())return `<div class="in">${top()}<div class="mid">${fig(i,m==='r'?'draw':'act').replace('class="fig"','class="fig" style="height:min(26vh,200px)"')}
+<p><b>${esc(name(i))}</b></p><h1 class="who">Twoja kolej!</h1><p>${m==='r'?'Teraz rysujesz. Przygotuj kartkę i coś do pisania.':'Teraz pokazujesz.'} Hasła pojawią się na tym ekranie, więc nie udostępniaj go na Zoomie.</p><p class="hint" id="livenote"></p>
+<div class="row" style="width:100%"><button class="line" id="b-newcode">Inne hasła</button><button class="line" id="b-qr">Gracze</button></div></div>
+<button class="big" id="b-show">Pokaż mi hasła</button></div>`;if(zoom())return `<div class="in">${top()}<div class="mid">${fig(i,m==='r'?'draw':'act').replace('class="fig"','class="fig" style="height:min(22vh,170px)"')}
 <p>${m==='r'?'Rysuje':'Pokazuje'}</p><h1 style="font-size:clamp(38px,12vw,58px);overflow-wrap:anywhere">${esc(name(i))}</h1>
 ${seat(i)?`<p>${esc(name(i))} wybiera hasło na swoim telefonie i samodzielnie włącza zegar.</p>`:`<div class="card"><p>Kod hasła</p><p class="word" id="code" style="letter-spacing:.06em">${S.g.code}</p></div>
 <p>Telefon tej osoby nie jest połączony. Niech otworzy grę, naciśnie „Mam kod hasła” i wpisze ten kod. Reszta nie podgląda.</p>`}<p class="hint" id="livenote"></p>
-<div class="row"><button class="line" id="b-newcode">Inne hasła</button><button class="line" id="b-qr">Gracze</button></div></div>
+<div class="row" style="width:100%"><button class="line" id="b-newcode">Inne hasła</button><button class="line" id="b-qr">Gracze</button></div></div>
 <button class="big" id="b-go">Start, ${S.set.time} sekund</button></div>`;return `<div class="in">${top()}<div class="mid">${fig(i,m==='r'?'draw':'act').replace('class="fig"','class="fig" style="height:min(34vh,260px)"')}
 <p>Telefon bierze</p><h1 style="font-size:clamp(44px,14vw,68px);overflow-wrap:anywhere">${esc(name(i))}</h1>
 <p>${m==='r'?'Teraz rysowanie. Przygotuj kartkę i coś do pisania.':'Teraz pokazywanie, bez słów i dźwięków.'}<br>Hasło widzi tylko ta osoba.</p></div>
@@ -365,10 +374,10 @@ ${seat(i)?`<p>${esc(name(i))} wybiera hasło na swoim telefonie i samodzielnie w
 
 secret:()=>`<div class="in">${top()}<div class="mid"><h1 style="font-size:32px">Wybierz hasło</h1>
 ${options(S.g.opts,S.g.word)}
-<p>${mode()==='r'?'Rysuj bez liter i cyfr.':'Pokazuj bez słów i dźwięków.'} Po starcie hasła znikną z ekranu, a telefon możesz odłożyć.</p></div>
+<p>${mode()==='r'?'Rysuj bez liter i cyfr.':'Pokazuj bez słów i dźwięków.'} ${zoom()?'Po starcie hasło podejrzysz przyciskiem.':'Po starcie hasła znikną z ekranu, a telefon możesz odłożyć.'}</p></div>
 <button class="big" id="b-go" ${S.g.word?'':'disabled'}>${goText()}</button></div>`,
 
-play:()=>{const z=zoom(),n=z?0:S.g.word.w.split(' ').length;return `<div class="fill" id="fill" style="background:${COL[who()]}"></div><div class="in">${top()}<div class="mid">
+play:()=>{const z=away(),n=z?0:S.g.word.w.split(' ').length;return `<div class="fill" id="fill" style="background:${COL[who()]}"></div><div class="in">${top()}<div class="mid">
 <p id="clue">${z?`${mode()==='r'?'Rysuje':'Pokazuje'} <b>${esc(name(who()))}</b>`:`<b>${esc(S.g.word.cat)}</b>, ${n===1?'1 słowo':n<5?n+' słowa':n+' słów'}`}</p><div class="num" id="num" role="timer"></div>
 <div class="row" style="width:100%"><button class="line" id="b-pause">${S.g.end?'Pauza':'Wznów'}</button>${z?'':'<button class="line peek" id="b-peek">Podejrzyj</button>'}</div>${z?'':'<p class="hint" id="peekhint" style="margin:0">Przytrzymaj „Podejrzyj”, żeby zobaczyć hasło.</p>'}</div>
 <h2 style="font-size:26px;text-align:center">Kto zgadł?</h2>${guessers()}</div>`},
@@ -384,7 +393,7 @@ end:()=>{const t=scores(),mx=Math.max(...t),w=all().filter(i=>t[i]===mx);return 
 <button class="big" id="b-again">Gramy jeszcze raz</button><button class="line" id="b-set">Zmień ustawienia</button></div>`}
 };
 const hints=()=>{const a=$('#h-mode');if(!a)return;
- $('#h-zoom').textContent=S.set.zoom?'Ten ekran prowadzi grę: udostępnijcie go na Zoomie. Reszta dołącza ze swoich telefonów.':'Jeden telefon krąży między graczami.';
+ $('#h-zoom').textContent=S.set.zoom?'Prowadzący gra na tym ekranie, reszta dołącza linkiem ze swoich telefonów, bez logowania. Każdy widzi u siebie zegar i wynik, więc nie trzeba udostępniać ekranu.':'Jeden telefon krąży między graczami.';
  a.textContent={p:'Bez słów i dźwięków, tylko gesty.',r:'Na kartce, bez liter i cyfr.',x:'Jedna runda pokazywania, następna rysowania.'}[S.set.mode];
  $('#h-fun').textContent={m:'Do wyboru zawsze dwa śmieszne i jedno klasyczne.',f:'Powiedzonka, memy, teksty z filmów i reklam, codzienne wpadki.',k:'Zwierzęta, zawody, filmy, przysłowia i inne.'}[S.set.fun];
  $('#h-bonus').textContent=S.set.bonus?'Po 1 punkcie dla osoby, która zgadła, i dla prezentującej hasło.':'1 punkt dla osoby, która zgadła pierwsza.'};
@@ -424,14 +433,14 @@ app.addEventListener('keydown',e=>{if(e.target.id==='b-peek'&&(e.key===' '||e.ke
 addEventListener('keyup',()=>peek(false));
 
 app.addEventListener('input',e=>{const t=e.target;
-  if(/^n\d+$/.test(t.id))list()[+t.id.slice(1)]=t.value;
+  if(/^n\d+$/.test(t.id)){const i=+t.id.slice(1),c=$('#host-'+i);list()[i]=t.value;if(c)c.nextElementSibling.textContent=t.value}
   else if(t.id==='newname')return;
   else if(t.id==='codein'){guest.code=t.value=t.value.replace(/\D/g,'')}
   else if(t.id==='joinname'){PH.typed=t.value;return}
   else if(t.name==='pick'&&follow){PH.i=+t.value;PH.opts??=fromCode(live.code).opts;try{localStorage.setItem(KEY+'pick',JSON.stringify({code:live.code,i:PH.i}))}catch{}const y=scrollY;phoneRender();scrollTo(0,y);$('#pick-'+PH.i)?.focus({preventScroll:true});return}
   else if(t.name==='pick'&&guest)guest.word=guest.opts[+t.value];
   else if(t.name==='pick'){S.g.word=S.g.opts[+t.value];const g=$('#b-go');g.disabled=false;g.textContent=goText()}
-  else if(t.name){const v=t.value;S.set[t.name]=/bonus|zoom/.test(t.name)?v==='true':/time|rounds/.test(t.name)?+v:v;hints();if(t.name==='zoom'){const y=scrollY;render();scrollTo(0,y);$('#zoom-'+v).focus({preventScroll:true});if(v==='true'&&!ref)connect()}}
+  else if(t.name){const v=t.value;S.set[t.name]=/bonus|zoom/.test(t.name)?v==='true':/time|rounds|host/.test(t.name)?+v:v;hints();if(t.name==='zoom'){const y=scrollY;render();scrollTo(0,y);$('#zoom-'+v).focus({preventScroll:true});if(v==='true'&&!ref)connect()}}
   save()});
 const openCode=()=>{if(S.g?.end){pause();push()}guest={code:'',opts:null,word:null,err:''};render();scrollTo(0,0);$('#codein').focus()};
 const readCode=()=>{const n=+guest.code;
@@ -452,7 +461,7 @@ const copy=b=>navigator.clipboard?.writeText(joinUrl()).then(()=>b.textContent='
 $('#qrbox').addEventListener('click',e=>{const b=e.target.closest('button');if(b?.dataset.free)free(+b.dataset.free);else if(b?.id==='b-copy')copy(b)});
 app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
   if(b.dataset.g)return award([+b.dataset.g]);
-  if(b.dataset.del){list().splice(+b.dataset.del,1);save();const y=scrollY;render();scrollTo(0,y);return}
+  if(b.dataset.del){const d=+b.dataset.del,h=S.set.host;list().splice(d,1);S.set.host=d===h?0:d<h?h-1:h;save();const y=scrollY;render();scrollTo(0,y);return}
   if(b.dataset.free)return free(+b.dataset.free);
   if(follow&&!ac)stayAwake();
   ({'b-code':()=>{stayAwake();openCode()},
@@ -460,12 +469,12 @@ app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return
   'b-join':joinName,'b-pshow':()=>{PH.opts=fromCode(live.code).opts;phoneRender();scrollTo(0,0)},
   'b-pgo':()=>{if(PH.i<0)return;PH.go=live.code;goSend();phoneRender()},'b-lgo':()=>go('pass'),
   'b-open':readCode,
-  'b-newcode':()=>{S.g.code=newCode();S.g.word=null;go('pass')},
+  'b-newcode':()=>{S.g.code=newCode();S.g.word=null;S.g.opts=null;go('pass')},
   'b-qr':()=>{qrFill();$('#qr').showModal()},
   'b-copy':()=>copy(b),
   'b-start':newGame,'b-again':()=>newGame(true),'b-set':()=>go('setup'),
-  'b-show':()=>{if(!S.g.opts){S.g.opts=deal({mode:mode(),fun:S.set.fun,level:S.set.level},S.used,Math.random);S.g.word=null}go('secret')},
-  'b-go':()=>{if(!S.g.word&&!zoom())return;startClock()},
+  'b-show':()=>{if(!S.g.opts){S.g.opts=zoom()?fromCode(S.g.code).opts:deal({mode:mode(),fun:S.set.fun,level:S.set.level},S.used,Math.random);S.g.word=null}go('secret')},
+  'b-go':()=>{if(!S.g.word&&!away())return;startClock()},
   'b-pause':()=>{if(S.g.end){pause();letSleep()}else{stayAwake();play()}b.textContent=S.g.end?'Pauza':'Wznów';save();push()},
   'b-both':()=>award(others()),'b-none':()=>award([]),
   'b-fix':()=>{S.g.fix=true;go('up')},'b-next':next,
@@ -486,7 +495,8 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&S.screen=
 
 const start=d=>{const o=d?.set?d:load();
   if(o?.set&&V[o.screen]&&(o.g||o.screen==='setup')){const z=(o.set.znames||[]).filter(x=>x.trim()),h=(o.set.names||[]).filter(x=>x.trim());
-    S={...o,seats:o.seats||{},set:{...S.set,...o.set,znames:o.g&&o.screen!=='setup'?(o.g.code?o.set.znames:o.set.names||o.set.znames):z.length?z:h}};delete S.set.names}
+    S={...o,seats:o.seats||{},set:{...S.set,...o.set,znames:o.g&&o.screen!=='setup'?(o.g.code?o.set.znames:o.set.names||o.set.znames):z.length?z:h}};delete S.set.names;
+    if(S.screen==='setup')S.set.host=hostIn(o.set.znames||[])}
   if(S.screen==='secret')S.screen='pass';          // po odświeżeniu nie odsłaniaj hasła
   if(S.screen==='play'&&S.g)pause();
   if(!enter())render();
